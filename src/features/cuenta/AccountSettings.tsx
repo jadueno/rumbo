@@ -5,6 +5,7 @@ import { Field, inputClass } from "../../components/Field";
 import { changePassword, deleteAccount, logout, MIN_PASSWORD_LENGTH } from "../../data/account";
 import { getStoredEmail } from "../../data/auth";
 import type { FinancialData } from "../../data/useFinancialData";
+import { track } from "../../data/analytics";
 import { downloadCopy, readCopy } from "./copyFile";
 
 /** Contenido del modal «Tu cuenta»: copias, contraseña, borrar la cuenta y cerrar sesión. */
@@ -28,6 +29,13 @@ export function AccountSettings({ data, onSignedOut }: { data: FinancialData; on
             }}
           >
             Cerrar sesión
+          </Button>
+        </div>
+      </Section>
+      <Section title="Cookies" description="Contamos visitas sin cookies; con tu permiso, también con Google Analytics. Nunca ve tus datos financieros.">
+        <div>
+          <Button variant="tint" tone="neutral" onClick={() => window.dispatchEvent(new Event("rumbo:cookies"))}>
+            Cambiar mi elección
           </Button>
         </div>
       </Section>
@@ -86,6 +94,7 @@ function Copies({ data }: { data: FinancialData }) {
             if (!(await confirm("Restaurar la copia sustituye TODOS tus datos actuales por los de la copia. ¿Seguir?"))) return;
             try {
               await data.importCopy(await readCopy(chosen));
+                track("import_copy");
               setOk("Copia restaurada.");
             } catch (err) {
               setError(err instanceof Error ? err.message : "No se ha podido restaurar la copia");

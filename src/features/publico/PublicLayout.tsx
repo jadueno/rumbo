@@ -51,6 +51,9 @@ export function PublicLayout({ signedIn, children }: { signedIn: boolean; childr
             <Link to="/condiciones" className="hover:underline">
               Condiciones
             </Link>
+            <button type="button" className="hover:underline" onClick={() => window.dispatchEvent(new Event("rumbo:cookies"))}>
+              Cookies
+            </button>
             <a href="https://instagram.com/rumbo.dinero" className="hover:underline" rel="noopener" target="_blank">
               Instagram
             </a>

@@ -115,4 +115,5 @@ Notas:
 - **Cifrado de extremo a extremo.** De tu contraseña salen, en el navegador, una clave para entrar (lo único que llega al servidor, que la guarda con scrypt) y otra para cifrar, que no sale de tu dispositivo. Los datos se cifran con AES-GCM antes de guardarse: en la base de datos solo hay emails, huellas y bloques que nadie puede leer. Detalles en ARCHITECTURE.md, «Cuentas y cifrado de extremo a extremo».
 - **Si olvidas la contraseña**, el código de recuperación que se da al crear la cuenta es la única forma de volver a entrar: nadie más tiene la llave.
 - **Sin publicidad, sin conectar el banco y sin vender datos.** Los extractos bancarios se leen en el navegador, sin subirse a ningún sitio. Las calculadoras también funcionan enteras en el navegador.
+- **Visitas:** Umami sin cookies (siempre) y Google Analytics solo si se acepta el aviso de cookies. Ninguna ve los datos financieros.
 - Política de privacidad y condiciones: [rumbo.jadueno.com/privacidad](https://rumbo.jadueno.com/privacidad) y [/condiciones](https://rumbo.jadueno.com/condiciones).

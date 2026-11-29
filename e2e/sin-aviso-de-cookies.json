@@ -1,0 +1,4 @@
+{
+  "cookies": [],
+  "origins": [{ "origin": "http://localhost:5198", "localStorage": [{ "name": "rumbo:cookie-consent", "value": "rejected" }] }]
+}

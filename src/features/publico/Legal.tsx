@@ -39,13 +39,23 @@ export function Privacy() {
         código de recuperación. Y la fecha en que creaste la cuenta y en que guardaste por última vez.
       </p>
       <p>
-        No usamos tu email para nada más: ni publicidad ni newsletter. No hay cookies de seguimiento en la app; la sesión se guarda en tu
-        propio navegador.
+        No usamos tu email para nada más: ni publicidad ni newsletter. La sesión se guarda en tu propio navegador.
+      </p>
+      <h2>Visitas y cookies</h2>
+      <p>
+        Contamos las visitas con Umami, una herramienta propia en nuestro servidor que no usa cookies ni guarda datos personales: solo
+        qué páginas se ven (por ejemplo, qué calculadora), el tipo de dispositivo y el país, de forma agregada. También contamos, sin
+        datos personales, cuándo alguien crea una cuenta o entra.
+      </p>
+      <p>
+        Si lo aceptas en el aviso de cookies, también usamos Google Analytics (Google Ireland), con cookies, para entender mejor cómo se
+        usa Rumbo. Sin tu permiso no se activa. Puedes cambiar de opinión cuando quieras desde «Cookies», al pie de la página o en «Tu
+        cuenta». Ninguna de las dos ve nunca tus datos financieros: van cifrados y no salen de la app.
       </p>
       <h2>Para qué y con qué base</h2>
       <p>
         Para darte el servicio que pides al crear la cuenta: guardar tus datos y que puedas abrirlos desde tus dispositivos (RGPD, art.
-        6.1.b, ejecución del contrato).
+        6.1.b, ejecución del contrato). Google Analytics, solo con tu consentimiento (art. 6.1.a).
       </p>
       <h2>Dónde están y quién más los toca</h2>
       <p>

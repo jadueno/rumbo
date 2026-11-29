@@ -14,6 +14,8 @@ import { AuthScreen, type AuthMode } from "./features/auth/AuthScreen";
 import { OnboardingScreen } from "./features/cuenta/OnboardingScreen";
 import { AccountSettings } from "./features/cuenta/AccountSettings";
 import { navigate, usePath } from "./router";
+import { CookieBanner } from "./components/CookieBanner";
+import { getConsent } from "./data/analytics";
 
 // Lo que no hace falta al abrir la app se carga aparte: el diagrama de Flujo (@xyflow/react) y las páginas públicas.
 const FlujoScreen = lazy(() => import("./features/flujo/FlujoScreen").then((m) => ({ default: m.FlujoScreen })));
@@ -26,6 +28,26 @@ const AUTH_ROUTES: Record<string, AuthMode> = { "/entrar": "login", "/crear-cuen
  * recuperarla tienen su dirección; el resto de direcciones son páginas públicas (calculadoras, privacidad…).
  */
 export default function App() {
+  return (
+    <>
+      <Routes />
+      <ConsentBanner />
+    </>
+  );
+}
+
+/** El aviso de cookies, hasta que se decide. «Cookies» en el pie lo vuelve a abrir (evento `rumbo:cookies`). */
+function ConsentBanner() {
+  const [open, setOpen] = useState(() => getConsent() === null);
+  useEffect(() => {
+    const reopen = () => setOpen(true);
+    window.addEventListener("rumbo:cookies", reopen);
+    return () => window.removeEventListener("rumbo:cookies", reopen);
+  }, []);
+  return open ? <CookieBanner onDecide={() => setOpen(false)} /> : null;
+}
+
+function Routes() {
   const path = usePath();
   const [signedIn, setSignedIn] = useState(() => !!getStoredToken());
 

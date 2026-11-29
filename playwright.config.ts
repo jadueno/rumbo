@@ -15,6 +15,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${FRONTEND_PORT}`,
     trace: "retain-on-failure",
+    // Con la elección de cookies ya hecha: si no, el aviso tapa los botones de abajo en la primera visita.
+    storageState: "./e2e/sin-aviso-de-cookies.json",
   },
   webServer: [
     {

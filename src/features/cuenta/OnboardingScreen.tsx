@@ -3,6 +3,7 @@ import { BrandMark } from "../../components/BrandMark";
 import { Button } from "../../components/Button";
 import { ProfileScreen } from "../perfil/ProfileScreen";
 import type { FinancialData } from "../../data/useFinancialData";
+import { track } from "../../data/analytics";
 import { readCopy } from "./copyFile";
 
 /**
@@ -37,6 +38,7 @@ export function OnboardingScreen({ data }: { data: FinancialData }) {
               setError(null);
               try {
                 await data.importCopy(await readCopy(chosen));
+                track("import_copy");
               } catch (err) {
                 setError(err instanceof Error ? err.message : "No se ha podido importar la copia");
               }

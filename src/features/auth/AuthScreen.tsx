@@ -4,6 +4,7 @@ import { Field, inputClass } from "../../components/Field";
 import { BrandMark } from "../../components/BrandMark";
 import { login, MIN_PASSWORD_LENGTH, recover, register } from "../../data/account";
 import { isRecoveryCode } from "../../data/crypto";
+import { track } from "../../data/analytics";
 import { Link } from "../../components/Link";
 
 export type AuthMode = "login" | "register" | "recover";
@@ -77,6 +78,7 @@ function LoginForm({ onDone, onMode }: { onDone: () => void; onMode: (mode: Auth
   const [password, setPassword] = useState("");
   const { busy, error, onSubmit } = useSubmit(async () => {
     await login(email.trim(), password);
+    track("login");
     onDone();
   });
   return (
@@ -115,6 +117,7 @@ function RegisterForm({ onDone, onMode }: { onDone: (recoveryCode: string) => vo
   const { busy, error, onSubmit } = useSubmit(async () => {
     if (password !== repeat) throw new Error("Las contraseñas no coinciden");
     const { recoveryCode } = await register(email.trim(), password);
+    track("signup");
     onDone(recoveryCode);
   });
   return (
@@ -227,6 +230,7 @@ function RecoverForm({ onDone, onMode }: { onDone: () => void; onMode: (mode: Au
   const { busy, error, onSubmit } = useSubmit(async () => {
     if (!isRecoveryCode(code)) throw new Error("El código de recuperación tiene 32 letras y números (puedes escribirlo con o sin guiones).");
     await recover(email.trim(), code, password);
+    track("recover");
     onDone();
   });
   return (

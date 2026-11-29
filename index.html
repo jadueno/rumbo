@@ -2,6 +2,50 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      Umami (stats.jadueno.com, en el propio VPS): cuenta visitas y eventos sin cookies ni datos personales, así que no
+      depende del aviso de consentimiento. Solo ve la dirección de la página, nunca los datos de la bóveda.
+      data-domains hace que solo cuente en el dominio publicado, no en desarrollo.
+    -->
+    <script
+      defer
+      src="https://stats.jadueno.com/insights.js"
+      data-website-id="0f8c495b-2a33-4500-b618-88ab1721cc0e"
+      data-domains="rumbo.jadueno.com"
+    ></script>
+    <!--
+      Google Tag Manager (el mismo contenedor que jadueno.com y Hybrid Daily). El consentimiento (Consent Mode v2)
+      arranca DENEGADO antes de cargar GTM; solo se concede si el visitante ya aceptó o cuando acepta en el aviso de
+      cookies (src/data/analytics.ts).
+    -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      gtag("consent", "default", {
+        ad_storage: "denied",
+        ad_user_data: "denied",
+        ad_personalization: "denied",
+        analytics_storage: "denied",
+        wait_for_update: 500,
+      });
+      try {
+        if (localStorage.getItem("rumbo:cookie-consent") === "accepted") {
+          gtag("consent", "update", { analytics_storage: "granted" });
+        }
+      } catch (e) {}
+    </script>
+    <script>
+      // Solo en el dominio publicado: en local o desde la red de casa no se mide nada.
+      if (/(^|\.)jadueno\.com$/.test(location.hostname)) {
+        (function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+        new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+        j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+        'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+        })(window,document,'script','dataLayer','GTM-MZZM3BCZ');
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -22,6 +66,8 @@
     />
   </head>
   <body>
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MZZM3BCZ"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
