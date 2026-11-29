@@ -48,7 +48,8 @@ la primera pantalla te pide el nombre y la fecha de nacimiento, o importar una c
 
 Si vienes de una instalación de antes de las cuentas (con tus datos en las tablas `accounts`, `incomes`…),
 `npm run export-legacy -- copia.json` (en `backend/`) los saca en formato de copia de Rumbo para importarlos al
-crear la cuenta. El fichero va sin cifrar: bórralo después.
+crear la cuenta. El fichero va sin cifrar: bórralo después. Hasta que exista al menos una cuenta, `npm run migrate:up`
+no borra esas tablas: se para y te lo recuerda.
 
 ## Arrancar en el día a día
 
