@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { signUp } from "./signUp.js";
 
 test("crea una cuenta, añade un gasto y lo borra con confirmación", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Ingresos y Gastos" }).click();
+  await signUp(page);
+  await page.getByRole("button", { name: "Ingresos y Gastos", exact: true }).click();
 
   await page.getByRole("button", { name: "+ Añadir cuenta" }).click();
   await page.getByLabel("Nombre de la cuenta").fill("Cuenta E2E");
@@ -24,8 +25,8 @@ test("crea una cuenta, añade un gasto y lo borra con confirmación", async ({ p
 });
 
 test("cancelar la confirmación no borra el gasto", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Ingresos y Gastos" }).click();
+  await signUp(page);
+  await page.getByRole("button", { name: "Ingresos y Gastos", exact: true }).click();
 
   await page.getByRole("button", { name: "+ Añadir cuenta" }).click();
   await page.getByLabel("Nombre de la cuenta").fill("Cuenta E2E 2");

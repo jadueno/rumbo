@@ -1,37 +1,33 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// 30 días: es una app personal de uso diario — no tiene sentido pedir credenciales a
-// cada rato. Cerrar sesión desde la app invalida el token guardado en el propio
-// dispositivo (no hay lista de tokens revocados en el servidor, ver más abajo).
+// 30 días: una app de uso diario no debería pedir la contraseña a cada rato. Cambiar la contraseña (o recuperar la
+// cuenta) sube la versión de sesión del usuario y deja sin valor todos los tokens anteriores.
 const SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 function sign(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("hex");
 }
 
-/** Token de sesión firmado (HMAC-SHA256), sin estado en el servidor: nada que guardar en
- * base de datos ni que se pierda si se reinicia el proceso — el propio token lleva su
- * fecha de caducidad, firmada para que no se pueda alterar sin conocer `secret`. */
-export function createSessionToken(secret: string): string {
-  const payload = String(Date.now() + SESSION_DURATION_MS);
-  const signature = sign(payload, secret);
-  return Buffer.from(`${payload}.${signature}`).toString("base64url");
+export interface Session {
+  userId: string;
+  sessionVersion: number;
 }
 
-export function verifySessionToken(token: string, secret: string): boolean {
-  let decoded: string;
-  try {
-    decoded = Buffer.from(token, "base64url").toString();
-  } catch {
-    return false;
-  }
-  const [payload, signature] = decoded.split(".");
-  if (!payload || !signature) return false;
+/** Token firmado (HMAC-SHA256) con el usuario, su versión de sesión y la caducidad: nada que guardar en el servidor. */
+export function createSessionToken(session: Session, secret: string, now = Date.now()): string {
+  const payload = `${session.userId}.${session.sessionVersion}.${now + SESSION_DURATION_MS}`;
+  return Buffer.from(`${payload}.${sign(payload, secret)}`).toString("base64url");
+}
 
-  const expectedBuf = Buffer.from(sign(payload, secret));
-  const signatureBuf = Buffer.from(signature);
-  if (signatureBuf.length !== expectedBuf.length || !timingSafeEqual(signatureBuf, expectedBuf)) return false;
-
-  const expiresAt = Number(payload);
-  return Number.isFinite(expiresAt) && Date.now() < expiresAt;
+/** La sesión del token si la firma es buena y no ha caducado. La versión la comprueba quien lo usa contra la base. */
+export function verifySessionToken(token: string, secret: string, now = Date.now()): Session | null {
+  const parts = Buffer.from(token, "base64url").toString().split(".");
+  if (parts.length !== 4) return null;
+  const [userId, version, expires, signature] = parts as [string, string, string, string];
+  const expected = Buffer.from(sign(`${userId}.${version}.${expires}`, secret));
+  const given = Buffer.from(signature);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+  if (!(Number(expires) > now)) return null;
+  const sessionVersion = Number(version);
+  return Number.isInteger(sessionVersion) ? { userId, sessionVersion } : null;
 }

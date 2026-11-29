@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/jadueno/rumbo/actions/workflows/ci.yml/badge.svg)](https://github.com/jadueno/rumbo/actions/workflows/ci.yml)
 
-App personal (un solo usuario) para ver de un vistazo cómo va tu economía: ingresos, gastos, deudas, ahorro/inversión y recomendaciones. Ingresos, gastos, deudas, transferencias y cuentas se pueden añadir/editar/borrar libremente (con confirmación antes de borrar) — se guardan en una base de datos Postgres local, así que puedes "jugar" con los números sin miedo a romper nada real.
+App de finanzas personales para ver de un vistazo cómo va tu economía: ingresos, gastos, deudas, ahorro/inversión, una nota de salud financiera y recomendaciones. Gratis y pública en **[rumbo.jadueno.com](https://rumbo.jadueno.com)**, con **cifrado de extremo a extremo**: tus datos se cifran en tu navegador con tu contraseña y el servidor solo guarda bloques que no puede leer. Tiene además calculadoras gratis sin cuenta (hipoteca, interés compuesto, fondo de emergencia y consumo de electrodomésticos).
 
 📐 Si te interesa la arquitectura, las decisiones técnicas y los bugs reales encontrados durante el desarrollo, están en **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
@@ -36,22 +36,19 @@ docker compose up -d
 # 3. Backend
 cd backend
 npm install
-npm run migrate:up   # crea las tablas y las deja con un perfil y datos de ejemplo
+npm run migrate:up   # crea las tablas
 cd ..
 
 # 4. Frontend
 npm install
 ```
 
-`npm run migrate:up` ya te deja la app usable con datos de ejemplo (perfil, cuentas, ingresos,
-gastos, una deuda...) — no hace falta copiar ni editar ningún archivo a mano para arrancar.
-Cuando quieras meter tus datos reales, hazlo desde la propia app (Perfil, y los botones
-"+ Añadir..."/"Eliminar" de cada pantalla) borrando lo de ejemplo que no necesites.
+En `backend/.env` pon también `SESSION_SECRET` (`openssl rand -hex 32`). Arranca y crea tu cuenta desde la app:
+la primera pantalla te pide el nombre y la fecha de nacimiento, o importar una copia.
 
-Si prefieres cargar tus datos reales de golpe por script en vez de desde la UI, existe
-también la vía avanzada de `backend/src/infrastructure/db/seed.ts` (plantilla en
-`seed.example.ts`, ignorado por git) + `npm run seed` — pero es opcional, no un paso
-obligatorio de la instalación.
+Si vienes de una instalación de antes de las cuentas (con tus datos en las tablas `accounts`, `incomes`…),
+`npm run export-legacy -- copia.json` (en `backend/`) los saca en formato de copia de Rumbo para importarlos al
+crear la cuenta. El fichero va sin cifrar: bórralo después.
 
 ## Arrancar en el día a día
 
@@ -93,25 +90,28 @@ Notas:
 
 ## Datos
 
-- **Ingresos, gastos, deudas, transferencias y cuentas**: viven en Postgres, se editan desde la propia app (botones "+ Añadir..." y "Eliminar" en cada pantalla, con modal de confirmación). El backend valida (importes no negativos, categorías válidas, no se puede borrar una cuenta con movimientos asociados) antes de guardar.
-- **Perfil (nombre, fecha de nacimiento, objetivo del fondo de emergencia)**: vive en Postgres como el resto — la edad se calcula sola a partir de la fecha de nacimiento, no se guarda como número suelto. No tiene su propia sección en el menú (ya hay bastantes): se edita desde el botón "Perfil" de la pantalla "Resumen", que abre un modal.
+- **Todo lo tuyo es un único documento cifrado (la «bóveda»)**: perfil, cuentas, ingresos, gastos, deudas, transferencias, seguimientos de ahorro, propiedades y la colocación del diagrama de Flujo. Se edita desde la app y se guarda cifrado solo, al momento. Las reglas (importes no negativos, borrar una cuenta borra lo suyo, un solo fondo de emergencia…) se aplican en el navegador (`src/domain/vault.ts`).
+- **«Tu cuenta»** (al final de la navegación): descargar y restaurar una copia en JSON, cambiar la contraseña, cerrar sesión y borrar la cuenta.
+- **Perfil (nombre, fecha de nacimiento, objetivo del fondo de emergencia)**: la edad se calcula sola a partir de la fecha de nacimiento. Se edita desde el botón "Perfil" de la pantalla "Resumen".
 - El **saldo pendiente de cada deuda** no se edita a mano: cada deuda guarda su saldo conocido y el mes al que corresponde (`balanceAsOf`), y la app resta una cuota por cada mes transcurrido desde entonces.
-- El **fondo de emergencia y las inversiones** (pantalla "Ahorro") funcionan igual que las deudas pero al revés: se vinculan a una cuenta y guardan un saldo de partida + el mes al que corresponde, y la app suma sola cada mes el balance neto de esa cuenta desde entonces. El fondo de emergencia es como mucho uno; las inversiones pueden ser varias, con su propio alta/baja.
+- El **fondo de emergencia y las inversiones** (pantalla "Ahorro") funcionan igual que las deudas pero al revés: se vinculan a una cuenta y guardan un saldo de partida + el mes al que corresponde, y la app suma sola cada mes el balance neto de esa cuenta desde entonces. El fondo de emergencia es como mucho uno; las inversiones pueden ser varias.
 - El **score de salud financiera** (pantalla "Resumen") combina tasa de ahorro, carga de deuda, progreso del fondo de emergencia y dinero ocioso en un único número 0-100, con desglose explicado factor a factor.
-- Las **propiedades** (pantalla "Ahorro") guardan nombre + valor estimado de mercado, que suma al patrimonio neto. Si dan alquiler, se vincula el ingreso (y los gastos) a esa propiedad real desde un desplegable — para ver el beneficio neto — esa renta ya cuenta como ingreso normal, no se vuelve a sumar al patrimonio.
+- Las **propiedades** (pantalla "Ahorro") guardan nombre + valor estimado de mercado, que suma al patrimonio neto. Si dan alquiler, se vincula el ingreso (y los gastos) a esa propiedad para ver el beneficio neto.
 
 ## Estructura
 
 - `src/domain/` — tipos y cálculos financieros puros (sin UI, sin red).
-- `src/data/` — `api.ts` + `useFinancialData.ts` (cliente HTTP y estado de la app).
+- `src/data/` — `crypto.ts` (cifrado), `account.ts` (entrar, registrarse, recuperar), `auth.ts` (sesión y clave), `api.ts` y `useFinancialData.ts` (la bóveda y el estado de la app).
 - `src/features/` — una pantalla por carpeta (resumen, gastos [ingresos+gastos+transferencias+cuentas], deudas, ahorro), con sus formularios de alta. `perfil/` es la excepción: no es una sección de navegación, es el contenido del modal que abre el botón "Perfil" de "Resumen". Las recomendaciones tampoco tienen pantalla propia: la lista completa vive en la tarjeta "Qué deberías mirar" de "Resumen".
 - `src/components/Modal.tsx` — cascarón de modal compartido (overlay, cabecera, cerrar), usado por el modal de Perfil y el de importar extractos bancarios.
 - `src/components/` — piezas de UI reutilizables (incluye `ConfirmProvider`, el modal de confirmación de borrados).
-- `backend/` — API en Node + TypeScript (Fastify) sobre Postgres, arquitectura hexagonal (`domain/` → `application/` → `infrastructure/`). Ver `backend/README.md`.
+- `src/features/publico/` — página de inicio, calculadoras y páginas legales (sin cuenta); `auth/` y `cuenta/`, entrar, crear la cuenta, puesta en marcha y «Tu cuenta».
+- `backend/` — API en Node + TypeScript (Fastify) sobre Postgres, arquitectura hexagonal (`domain/` → `application/` → `infrastructure/`): usuarios y bóvedas cifradas. Ver `backend/README.md`.
 - `docker-compose.yml` — Postgres local, puerto 5433.
 
 ## Privacidad
 
-Los datos financieros reales no salen de tu propia infraestructura: no se suben a GitHub (`.gitignore` cubre `backend/src/infrastructure/db/seed.ts` y los `.env`), y en local la base de datos es un contenedor Docker propio. El acceso desde el móvil vía Tailscale tampoco expone nada a internet: es una red privada solo entre tus propios dispositivos.
-
-También se puede desplegar en un servidor propio (ver ARCHITECTURE.md, sección "Login de un solo usuario") — en ese caso, protégela con login (`LOGIN_USERNAME`/`LOGIN_PASSWORD_HASH`/`SESSION_SECRET` en `backend/.env`, ver `.env.example`) para que solo tú puedas entrar. La instancia pública nunca queda accesible sin credenciales.
+- **Cifrado de extremo a extremo.** De tu contraseña salen, en el navegador, una clave para entrar (lo único que llega al servidor, que la guarda con scrypt) y otra para cifrar, que no sale de tu dispositivo. Los datos se cifran con AES-GCM antes de guardarse: en la base de datos solo hay emails, huellas y bloques que nadie puede leer. Detalles en ARCHITECTURE.md, «Cuentas y cifrado de extremo a extremo».
+- **Si olvidas la contraseña**, el código de recuperación que se da al crear la cuenta es la única forma de volver a entrar: nadie más tiene la llave.
+- **Sin publicidad, sin conectar el banco y sin vender datos.** Los extractos bancarios se leen en el navegador, sin subirse a ningún sitio. Las calculadoras también funcionan enteras en el navegador.
+- Política de privacidad y condiciones: [rumbo.jadueno.com/privacidad](https://rumbo.jadueno.com/privacidad) y [/condiciones](https://rumbo.jadueno.com/condiciones).

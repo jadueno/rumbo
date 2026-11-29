@@ -2,126 +2,99 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { clearStoredToken } from "./data/auth";
+import { ConfirmProvider } from "./components/ConfirmProvider";
+import { emptyVault, updateProfile } from "./domain/vault";
 
-const { getAuthConfig, login } = vi.hoisted(() => ({
-  getAuthConfig: vi.fn(),
+const { login, logout, state } = vi.hoisted(() => ({
   login: vi.fn(),
+  logout: vi.fn(async () => localStorage.clear()),
+  state: { onboarding: false },
 }));
 
-vi.mock("./data/api", () => ({
-  getAuthConfig,
-  login,
-  logout: vi.fn(),
-}));
+vi.mock("./data/account", () => ({ login, logout, register: vi.fn(), recover: vi.fn(), changePassword: vi.fn(), deleteAccount: vi.fn(), MIN_PASSWORD_LENGTH: 10 }));
 
-// Perfil vacío y sin fetches reales — este test solo verifica la puerta de login
-// delante de todo lo demás, no el contenido de cada pantalla (ya cubierto por sus
-// propios tests).
+// Sin cifrado ni peticiones reales: estos tests solo miran qué pantalla sale en cada caso (las pantallas y la bóveda
+// tienen sus propios tests).
 vi.mock("./data/useFinancialData", () => ({
-  useFinancialData: () => ({
-    profile: {
-      age: 30,
-      incomes: [],
-      expenses: [],
-      transfers: [],
-      debts: [],
-      emergencyFund: { targetMonths: 3 },
-    },
-    rawProfile: { name: "Tu nombre", birthDate: "1990-01-01", emergencyFundTargetMonths: 3 },
-    accounts: [],
-    trackers: [],
-    properties: [],
-    loading: false,
-    error: null,
-    updateProfile: vi.fn(),
-    addAccount: vi.fn(),
-    removeAccount: vi.fn(),
-    addIncome: vi.fn(),
-    updateIncome: vi.fn(),
-    removeIncome: vi.fn(),
-    addExpense: vi.fn(),
-    removeExpense: vi.fn(),
-    addTransfer: vi.fn(),
-    removeTransfer: vi.fn(),
-    addDebt: vi.fn(),
-    removeDebt: vi.fn(),
-    addTracker: vi.fn(),
-    updateTracker: vi.fn(),
-    removeTracker: vi.fn(),
-    addProperty: vi.fn(),
-    updateProperty: vi.fn(),
-    removeProperty: vi.fn(),
-  }),
+  useFinancialData: () => {
+    const vault = state.onboarding ? emptyVault() : updateProfile(emptyVault(), { name: "Ana", birthDate: "1990-01-01", emergencyFundTargetMonths: 3 });
+    return {
+      vault,
+      profile: { age: 36, incomes: [], expenses: [], transfers: [], debts: [], emergencyFund: { targetMonths: 3 } },
+      rawProfile: vault.profile,
+      accounts: [],
+      trackers: [],
+      properties: [],
+      flujoPositions: {},
+      needsOnboarding: state.onboarding,
+      loading: false,
+      saving: false,
+      error: null,
+      updateProfile: vi.fn(),
+      importCopy: vi.fn(),
+    };
+  },
 }));
 
-describe("App — puerta de login", () => {
+function at(path: string, signedIn = false) {
+  window.history.pushState(null, "", path);
+  if (signedIn) localStorage.setItem("rumbo_session_token", "token");
+  return render(
+    <ConfirmProvider>
+      <App />
+    </ConfirmProvider>,
+  );
+}
+
+describe("App", () => {
   beforeEach(() => {
-    clearStoredToken();
+    localStorage.clear();
+    state.onboarding = false;
     vi.clearAllMocks();
   });
 
-  it("si el backend no exige login, se salta el login y se ve la app directamente", async () => {
-    getAuthConfig.mockResolvedValue({ loginRequired: false });
-    render(<App />);
-
-    expect(await screen.findByRole("button", { name: "Ingresos y Gastos" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Entrar" })).not.toBeInTheDocument();
-  });
-
-  it("si el backend exige login y no hay sesión guardada, muestra la pantalla de login", async () => {
-    getAuthConfig.mockResolvedValue({ loginRequired: true });
-    render(<App />);
-
-    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+  it("sin sesión, en la portada se ve la página de inicio, sin datos", async () => {
+    at("/");
+    expect(await screen.findByRole("heading", { level: 1, name: /Tus finanzas claras/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ingresos y Gastos" })).not.toBeInTheDocument();
   });
 
-  it("iniciar sesión correctamente da paso a la app", async () => {
+  it("entrar con la contraseña buena lleva a la app", async () => {
     const user = userEvent.setup();
-    getAuthConfig.mockResolvedValue({ loginRequired: true });
     login.mockResolvedValue(undefined);
-    render(<App />);
-
-    await user.type(await screen.findByLabelText("Usuario"), "jadueno");
-    await user.type(screen.getByLabelText("Contraseña"), "correcta");
+    at("/entrar");
+    await user.type(screen.getByLabelText("Email"), "ana@example.com");
+    await user.type(screen.getByLabelText("Contraseña"), "una-contraseña-larga");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
-
-    expect(login).toHaveBeenCalledWith("jadueno", "correcta");
-    expect(await screen.findByRole("button", { name: "Ingresos y Gastos" })).toBeInTheDocument();
+    expect(login).toHaveBeenCalledWith("ana@example.com", "una-contraseña-larga");
+    expect(await screen.findAllByRole("button", { name: "Ingresos y Gastos" })).not.toHaveLength(0);
+    expect(window.location.pathname).toBe("/");
   });
 
-  it("con contraseña incorrecta, muestra el error y no entra", async () => {
+  it("con una contraseña mala enseña el error y no entra", async () => {
     const user = userEvent.setup();
-    getAuthConfig.mockResolvedValue({ loginRequired: true });
-    login.mockRejectedValue(new Error("Usuario o contraseña incorrectos"));
-    render(<App />);
-
-    await user.type(await screen.findByLabelText("Usuario"), "jadueno");
-    await user.type(screen.getByLabelText("Contraseña"), "mal");
+    login.mockRejectedValue(new Error("Email o contraseña incorrectos"));
+    at("/entrar");
+    await user.type(screen.getByLabelText("Email"), "ana@example.com");
+    await user.type(screen.getByLabelText("Contraseña"), "mala-contraseña");
     await user.click(screen.getByRole("button", { name: "Entrar" }));
-
-    expect(await screen.findByText("Usuario o contraseña incorrectos")).toBeInTheDocument();
+    expect(await screen.findByText("Email o contraseña incorrectos")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ingresos y Gastos" })).not.toBeInTheDocument();
   });
 
-  it("el botón de cerrar sesión vuelve a mostrar el login", async () => {
+  it("con sesión y la cuenta recién creada, pide la puesta en marcha", async () => {
+    state.onboarding = true;
+    at("/", true);
+    expect(await screen.findByRole("heading", { name: "Empecemos por ti" })).toBeInTheDocument();
+  });
+
+  it("desde «Tu cuenta» se cierra la sesión y vuelve la página de inicio", async () => {
     const user = userEvent.setup();
-    getAuthConfig.mockResolvedValue({ loginRequired: true });
-    login.mockResolvedValue(undefined);
-    render(<App />);
-
-    await user.type(await screen.findByLabelText("Usuario"), "jadueno");
-    await user.type(screen.getByLabelText("Contraseña"), "correcta");
-    await user.click(screen.getByRole("button", { name: "Entrar" }));
-    expect(await screen.findByRole("button", { name: "Ingresos y Gastos" })).toBeInTheDocument();
-
-    // Hay dos botones de "Cerrar sesión" en el DOM (barra lateral de escritorio + barra
-    // inferior de móvil, ambas siempre presentes — la que se ve según el tamaño de
-    // pantalla la decide el CSS, que estos tests no aplican): cualquiera de los dos cierra
-    // la sesión igual.
-    const [logoutButton] = screen.getAllByRole("button", { name: "Cerrar sesión" });
-    await user.click(logoutButton);
-    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    at("/", true);
+    // Hay dos botones (navegación de escritorio y de móvil; cuál se ve lo decide el CSS, que aquí no se aplica).
+    await user.click(screen.getAllByRole("button", { name: "Tu cuenta" })[0]!);
+    await user.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    expect(logout).toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { level: 1, name: /Tus finanzas claras/ })).toBeInTheDocument();
   });
 });

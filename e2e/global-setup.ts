@@ -2,15 +2,8 @@ import { execSync } from "node:child_process";
 import path from "node:path";
 import { Client } from "pg";
 
-const TABLES = [
-  "transfers",
-  "debts",
-  "expenses",
-  "incomes",
-  "savings_trackers",
-  "properties",
-  "accounts",
-];
+// Al borrar un usuario se borra su bóveda (ON DELETE CASCADE).
+const TABLES = ["vaults", "users"];
 
 /**
  * Prepara la base de datos de test antes de la suite E2E: migra y la deja vacía.

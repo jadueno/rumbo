@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /entrar
+Disallow: /crear-cuenta
+Disallow: /recuperar
+
+Sitemap: https://rumbo.jadueno.com/sitemap.xml

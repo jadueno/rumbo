@@ -22,7 +22,8 @@ export default defineConfig({
       cwd: "backend",
       port: BACKEND_PORT,
       reuseExistingServer: !process.env.CI,
-      env: { PORT: String(BACKEND_PORT), DATABASE_URL: process.env.TEST_DATABASE_URL ?? "" },
+      // Cada test crea su cuenta: sin límites de intentos por IP (el registro permite 5 por hora).
+      env: { PORT: String(BACKEND_PORT), DATABASE_URL: process.env.TEST_DATABASE_URL ?? "", SESSION_SECRET: "e2e".repeat(16), RATE_LIMITS: "off" },
     },
     {
       command: `npx vite --port ${FRONTEND_PORT}`,

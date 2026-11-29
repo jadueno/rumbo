@@ -4,12 +4,15 @@ Este documento explica cómo está construida la aplicación y por qué, pensado
 
 ## Visión general
 
-Rumbo es una aplicación de salud financiera personal: dashboard, ingresos, gastos, deudas, ahorro/inversión y recomendaciones automáticas, con CRUD completo (crear/editar/borrar con confirmación) sobre ingresos, gastos, deudas, transferencias y cuentas bancarias. Todo el estado vive en una base de datos real, no en memoria ni en `localStorage` — cualquier cambio persiste y se recalcula en cascada por toda la app.
+Rumbo es una aplicación de salud financiera personal: dashboard, ingresos, gastos, deudas, ahorro/inversión y recomendaciones automáticas, con CRUD completo (crear/editar/borrar con confirmación) sobre ingresos, gastos, deudas, transferencias y cuentas bancarias. Desde el 2026-11-29 es multiusuario y pública (rumbo.jadueno.com), con **cifrado de extremo a extremo**: los datos de cada persona son un único documento (la «bóveda») que se cifra en su navegador con una clave que sale de su contraseña. El servidor guarda bloques que no puede leer. Por eso toda la lógica (cálculos y reglas de negocio) vive en el frontend, y el backend solo gestiona cuentas y bloques cifrados.
 
 ```
-Frontend (React + TS)  ──HTTP/JSON──▶  Backend (Fastify + TS)  ──SQL──▶  PostgreSQL
-     dominio puro                        hexagonal                      (Docker)
+Frontend (React + TS)                         Backend (Fastify + TS)              PostgreSQL
+  dominio puro + bóveda                         hexagonal                           users, vaults
+  cifra/descifra con Web Crypto  ──HTTP/JSON──▶  cuentas + bloques cifrados ──SQL──▶  (bloques que no lee)
 ```
+
+Además de la app, hay páginas públicas sin cuenta (`src/features/publico/`): la página de inicio, cuatro calculadoras (hipoteca, interés compuesto, fondo de emergencia y consumo de electrodomésticos) y las páginas legales.
 
 ## Stack y por qué
 
@@ -21,22 +24,22 @@ Frontend (React + TS)  ──HTTP/JSON──▶  Backend (Fastify + TS)  ──S
 | Base de datos | PostgreSQL en Docker (local) | Ver "Privacidad por diseño" más abajo — se descartó una BD gestionada en la nube a propósito |
 | Migraciones | `node-pg-migrate` | Migraciones versionadas en TypeScript en vez de SQL suelto o *sync* automático de esquema |
 | Sin ORM | Repositorios con `pg` + SQL explícito | El volumen de queries es pequeño y controlado; un ORM añadiría una capa de indirección sin beneficio claro aquí |
-| Sin router | Estado local en `App.tsx` | 6 pantallas, navegación por pestañas — una librería de rutas sería complejidad sin beneficio a este tamaño |
+| Enrutado mínimo propio | `src/router.ts` (pushState + popstate) | Las páginas públicas necesitan URL propia para enlazarse y salir en Google; dentro de la app las secciones siguen siendo estado. Una librería de rutas sería demasiado para ocho direcciones |
+| Cifrado | Web Crypto (PBKDF2, HKDF, AES-GCM) | Lo trae el navegador: sin dependencias en la pieza más delicada (ver «Cuentas y cifrado de extremo a extremo») |
 
 ## Arquitectura hexagonal (backend)
 
 ```
 backend/src/
-  domain/           tipos + puertos (interfaces de repositorio) — cero dependencias externas
-  application/      casos de uso: validación de negocio + orquestación
+  domain/           tipos (User, Sealed, StoredVault) + puertos (UserRepository, VaultRepository)
+  application/      casos de uso: users.ts (registro, entrar, recuperar, contraseña, borrar) y vaults.ts
   infrastructure/
-    db/             pool de conexión, migraciones, repositorios Postgres, seed
-    http/           servidor Fastify, rutas HTTP
+    db/             pool de conexión, migraciones, repositorios Postgres
+    http/           servidor Fastify, rutas, token de sesión, scrypt
+  scripts/          exportLegacy.ts: saca los datos de las tablas de antes de la bóveda
 ```
 
-Cada entidad (`incomes`, `expenses`, `debts`, `transfers`, `accounts`) sigue el mismo flujo: **repositorio Postgres → caso de uso con validación → ruta HTTP**. Un helper genérico (`registerCrudRoutes`) registra `GET/POST/PUT/DELETE` para las cuatro entidades con forma idéntica, evitando cuatro copias casi iguales del mismo código; `accounts` tiene rutas propias porque su regla de negocio es distinta (ver siguiente sección).
-
-La capa `domain/` no importa nada de Fastify ni de `pg` — los casos de uso reciben el repositorio por inyección de dependencias simple (una función que devuelve un objeto), así que la lógica de validación se puede probar sin levantar una base de datos real.
+Desde el cifrado de extremo a extremo, el backend ya no sabe nada de cuentas bancarias ni de gastos: solo de usuarios y de bloques cifrados. El flujo es el de siempre, **repositorio Postgres → caso de uso con validación → ruta HTTP**, con los repositorios inyectados (así los casos de uso se prueban sin base de datos). Las validaciones que quedan son de forma (que un bloque cifrado sea base64 de tamaño razonable, que la clave de entrar sean 32 bytes, que no se pidan menos de 100.000 vueltas de PBKDF2); las de negocio viven en `src/domain/vault.ts`.
 
 ## Modelo de dominio (frontend)
 
@@ -55,7 +58,7 @@ Dos piezas de lógica destacables:
 
 ## Recalculado reactivo de extremo a extremo
 
-Todas las pantallas reciben el mismo `FinancialProfile` calculado a partir de los datos que devuelve la API. Editar un ingreso, borrar un gasto o añadir una transferencia dispara un `reload()` que vuelve a pedir las 5 entidades y reconstruye el perfil — así que el dashboard, el ratio deuda/ingresos, la tasa de ahorro y las recomendaciones se recalculan solos, sin ningún paso manual de "guardar y refrescar".
+Todas las pantallas reciben el mismo `FinancialProfile`, calculado a partir de la bóveda (`financialProfileOf`). `useFinancialData` conserva la interfaz de cuando cada cosa era una petición a la API (`addExpense`, `removeAccount`…), así que las pantallas no cambiaron al pasar a la bóveda: cada operación aplica una función pura de `domain/vault.ts`, el cambio se ve al momento y se guarda cifrado detrás (en fila, para que cada guardado parta de la versión del anterior). Si otro dispositivo guardó antes, el servidor responde 409 con su bóveda y el navegador vuelve a aplicar la misma operación encima, sin pisar nada; si no se puede guardar, se deshace y se avisa.
 
 ## Confirmación de borrado sin `window.confirm`
 
@@ -63,16 +66,18 @@ Todo borrado (ingreso, gasto, deuda, transferencia, cuenta) pasa por un modal de
 
 ## Reglas de negocio reales, no solo CRUD
 
-- **Borrado de cuentas, en cascada.** Las cuentas bancarias son una entidad propia en la base de datos (no solo un texto suelto en cada ingreso/gasto), y sus ingresos/gastos/transferencias/seguimientos de ahorro la referencian solo por nombre (no hay FK real). Borrar una cuenta borra en la misma transacción todo lo que la referencia por nombre — la alternativa (bloquear el borrado hasta vaciar la cuenta a mano) se probó primero y generaba "cuentas fantasma": en cuanto algo se quedaba sin borrar (una transferencia, un seguimiento de ahorro), la cuenta parecía "no poder borrarse del todo" y su nombre seguía reapareciendo en la pantalla de gastos aunque ya no existiera como cuenta real.
-- **Como mucho un fondo de emergencia.** La restricción de que solo puede existir un `SavingsTracker` de tipo `emergency_fund` está en dos capas a la vez: un índice único parcial en Postgres (`where kind = 'emergency_fund'`) como garantía de última línea, y una comprobación en el caso de uso que devuelve un mensaje de error legible antes de llegar a la base de datos. Las inversiones (`kind = 'investment'`), en cambio, no tienen ese límite.
+Viven en `src/domain/vault.ts` (funciones puras: reciben la bóveda y devuelven otra nueva, o lanzan `VaultError` con el motivo para el formulario), con los mismos mensajes que tenía la API:
 
-## Perfil (singleton) y primera instalación sin pasos manuales
+- **Borrado de cuentas, en cascada.** Ingresos, gastos, transferencias y seguimientos referencian la cuenta por nombre. Borrar una cuenta borra todo lo suyo, y renombrarla cambia el nombre en todos ellos. La alternativa (bloquear el borrado hasta vaciar la cuenta a mano) se probó primero y generaba «cuentas fantasma».
+- **Como mucho un fondo de emergencia, y cada cuenta en un único seguimiento** (si no, el mismo dinero se contaría dos veces). Las inversiones no tienen límite.
+- **Borrar una propiedad quita el vínculo** (`propertyId`) de sus ingresos y gastos, sin borrarlos: lo que antes hacía la FK con `ON DELETE SET NULL`.
+- **Importar una copia la pasa por las mismas reglas** (`parseVault`), para que una copia rota o manipulada no deje la bóveda en un estado imposible.
 
-- **`profile` es una tabla de exactamente una fila**, no un CRUD más: `GET/PUT /profile` sin id en la URL (`profileRoutes.ts`), y el repositorio hace `update` sin `where` porque solo puede haber una fila. Sustituye a lo que antes era `src/data/finances.ts` (config estática ignorada por git: edad fija, `accountFlows`, objetivo del fondo de emergencia) — la edad ahora se calcula en el dominio (`calculateAge`) a partir de una fecha de nacimiento real editable, en vez de ser un número que había que mantener a mano.
-- **Perfil no tiene sección propia en el menú, a propósito.** Se edita desde un modal que abre un botón en "Resumen" (`<Modal>` compartido, ver `src/components/Modal.tsx`, extraído del que ya usaba "Importar movimientos" para no duplicar el mismo cascarón de overlay/cabecera/cerrar dos veces): con 7 secciones ya en el menú, añadir una octava solo para algo que se edita una vez y casi nunca se vuelve a tocar no compensaba — un botón contextual en la pantalla donde ya se usa ese dato (la edad entra en el patrimonio recomendado de "Resumen") es más descubrible que un ítem de nav para una acción tan poco frecuente.
-- **`accountFlows` era la causa real de las "cuentas fantasma".** Antes de esto, `balanceByAccount` añadía a la lista de cuentas mostradas cualquier nombre presente en `accountFlows` (config estática), sin comprobar si esa cuenta seguía existiendo de verdad. Si se borraba una cuenta que en algún momento apareció ahí, su nombre seguía resucitando en la pantalla de gastos — sin botón de "Eliminar cuenta" (porque ya no había ningún `Account` real con ese nombre), pero sin desaparecer tampoco. Al quitar `accountFlows` por completo, la única fuente de nombres de cuenta son las cuentas reales de la base de datos y los movimientos que las referencian — una cuenta borrada, con su cascada, no puede volver a aparecer.
-- **`resetDatabase` (tests) no trunca `profile` a propósito** (ver comentario en `testPool.ts`): es una tabla singleton sembrada una vez por migración, no una colección de fixtures que tenga sentido vaciar entre tests.
-- **Primera instalación sin copiar archivos a mano.** La migración `1783291400000_seed-demo-data` mete un perfil por defecto y datos de ejemplo (mismas cuentas/ingresos/gastos/deuda que antes traía `seed.example.ts`) dentro de un bloque `DO $$ ... $$` que comprueba "¿está `accounts` vacío?" antes de insertar nada — así que en una instalación ya existente con datos reales no toca nada (salvo sembrar `profile`, que es una tabla nueva y por tanto siempre vacía la primera vez que corre esta migración ahí también). El único paso que queda para arrancar de cero es `npm run migrate:up`; `seed.ts`/`npm run seed` pasan a ser una vía opcional para cargar datos reales por script en vez de desde la UI.
+## Perfil y puesta en marcha
+
+- **El perfil (nombre, fecha de nacimiento, meses de colchón) es parte de la bóveda.** Una cuenta nueva empieza con la bóveda vacía y, hasta tener nombre y fecha (`needsOnboarding`), enseña la puesta en marcha (`features/cuenta/OnboardingScreen.tsx`): rellenar el perfil o importar una copia.
+- **Perfil no tiene sección propia en el menú, a propósito.** Se edita desde un modal en «Resumen»: con tantas secciones, una más para algo que se toca una vez no compensaba.
+- **«Tu cuenta» tampoco:** copias, contraseña, cerrar sesión y borrar la cuenta van en un modal desde el final de la navegación.
 
 ## Importación de extractos bancarios
 
@@ -89,25 +94,29 @@ Cada banco exporta sus movimientos en un formato distinto y sin categorías fiab
 - **Un PDF puede traer varias cuentas a la vez** (nómina y corriente en el mismo extracto mensual): cada `StatementSection` detectada se muestra por separado con su propio selector para asignarla a la cuenta de la app que corresponda, en vez de asumir una única cuenta por archivo.
 - **Bug real de compatibilidad encontrado y corregido en Safari/iOS**: `pdfjs-dist` falla al cargar porque usa `Promise.withResolvers` (no existe en Safari < 17.4) y falla al leer el texto porque `page.getTextContent()` hace internamente `for await (const value of readableStream)`, que necesita que `ReadableStream` soporte iteración asíncrona — poco fiable en Safari/iOS. Se añadió un polyfill de `Promise.withResolvers` y se sustituyó `getTextContent()` por una lectura manual del mismo stream con `getReader()`/`read()`, sin cambiar el resultado. Verificado en Chromium (Playwright) y confirmado por el usuario en Safari/iOS tras el fix.
 
-## Login de un solo usuario (sin tabla `users`)
+## Cuentas y cifrado de extremo a extremo
 
-La API no exige login por defecto: el uso local/Tailscale sigue sin fricción. Pero desde que la app se desplegó en un servidor propio y accesible desde internet (ver "Despliegue en producción" más abajo), la instancia pública sí lo exige — son datos financieros reales, más sensibles todavía que cualquier otro proyecto personal desplegado hasta ahora.
+Rumbo guarda datos financieros de otras personas, así que se diseñó para que el servidor no pueda leerlos: ni quien lo administra ni quien entrara en él. Es el esquema de los gestores de contraseñas, todo con Web Crypto (`src/data/crypto.ts`, sin dependencias):
 
-`infrastructure/http/auth.ts` implementa el login: usuario/contraseña -> token de sesión firmado, sin tabla `users` ni estado en el servidor. Activado por tres variables de entorno juntas o ninguna (`LOGIN_USERNAME`/`LOGIN_PASSWORD_HASH`/`SESSION_SECRET`, ver `backend/.env.example`):
-
-- **Hash de contraseña con scrypt** (nativo de Node, sin añadir bcrypt/argon2 solo para esto) — `infrastructure/http/passwordHash.ts`, formato `"salt:hash"` en hex. `npm run hash-password -- "contraseña"` genera el valor para `LOGIN_PASSWORD_HASH`; la contraseña en claro no se guarda en ningún sitio.
-- **Token de sesión HMAC-SHA256** (`infrastructure/http/sessionToken.ts`), 30 días de validez, sin lista de revocación en el servidor — cerrar sesión solo borra el token guardado en el propio navegador.
-- `GET /auth-config` siempre está disponible (incluso sin login configurado) y devuelve `{ loginRequired: boolean }`, para que el frontend sepa si debe mostrar el login antes de intentar nada, sin necesitar credenciales para preguntarlo.
-- El frontend (`App.tsx`) no dispara ninguna petición de datos hasta saber si hace falta login o hay sesión ya guardada (`dataEnabled` pasado a `useFinancialData`) — evita una ráfaga de 401 en cada carga.
+- **De la contraseña salen dos claves, en el navegador.** PBKDF2-SHA256 con 600.000 vueltas y una sal por cuenta da una clave maestra; de ella, HKDF saca la **clave de entrar** (lo único que llega al servidor, que además la guarda con scrypt) y la **clave de envolver** (no sale del navegador).
+- **Los datos se cifran con una clave de datos aleatoria** (AES-GCM de 256 bits), que se guarda envuelta con la clave de envolver. Cambiar la contraseña solo vuelve a envolverla: los datos no se tocan.
+- **El código de recuperación** (32 caracteres, 160 bits al azar, en un alfabeto sin letras que se confundan) envuelve la misma clave de datos y tiene su propia clave de entrar. Con él se pone otra contraseña sin perder nada. Sin contraseña y sin código, los datos no se pueden abrir: es la contrapartida, y la app lo explica al crear la cuenta.
+- **La clave de datos se guarda en IndexedDB como `CryptoKey` no extraíble** (`src/data/auth.ts`): el navegador la usa para descifrar sin pedir la contraseña al abrir la app, pero ni un script de la página puede sacar sus bytes. Cerrar sesión la borra.
+- **El servidor no dice quién tiene cuenta.** `POST /auth/params` devuelve la sal y las vueltas de un email; para uno que no existe, unas falsas pero estables (HMAC del email con el secreto del servidor). Entrar con un email desconocido hace el mismo scrypt que con una clave mala y responde lo mismo.
+- **El navegador no acepta menos de 100.000 vueltas**, por si un servidor manipulado intentara debilitar la clave.
+- **Token de sesión HMAC con usuario y versión de sesión** (`infrastructure/http/sessionToken.ts`, 30 días). Cambiar la contraseña o recuperar la cuenta sube la versión y deja sin valor los tokens de los demás dispositivos.
+- **Límites de intentos por IP** en todo lo que prueba claves (10/min) y en el registro (5/hora): scrypt es caro a propósito.
+- **Conflictos entre dispositivos:** cada bóveda tiene versión y `PUT /vault` solo guarda si sigue siendo la que leyó el navegador (ver «Recalculado reactivo»).
+- **Copias:** «Descargar copia» saca la bóveda en JSON sin cifrar (avisando), e «Importar una copia» la valida con las reglas de la bóveda.
 
 ## Privacidad por diseño
 
 Es una app de finanzas personales reales, así que la privacidad no es un añadido sino una restricción de diseño desde el principio:
 
 - **Base de datos propia, no gestionada por un tercero.** En local, Postgres en Docker; en producción, Postgres local en el propio VPS (ver "Despliegue en producción" más abajo) — nunca un proveedor de base de datos gestionada. Se evaluó explícitamente Supabase (había un servidor MCP ya conectado) frente a esta opción para el desarrollo local, y se optó por mantener los datos financieros reales fuera de cualquier proveedor externo.
-- **Datos reales fuera del repositorio.** Los archivos con datos reales (config estática del frontend, seed del backend) están en `.gitignore`; el repo solo versiona plantillas de ejemplo (`*.example.ts`) con datos ficticios y la forma exacta que deben tener.
+- **Cifrado de extremo a extremo.** Ver «Cuentas y cifrado de extremo a extremo»: en la base de datos solo hay emails, huellas scrypt y bloques cifrados.
+- **Datos reales fuera del repositorio.** Los `.env` están en `.gitignore`. Las capturas de la página de inicio se hicieron con una cuenta de datos ficticios.
 - **Acceso local sin salir a internet.** El acceso remoto en el día a día se sigue haciendo por Tailscale (red privada punto a punto) cuando no hace falta el despliegue público — el backend escucha en todas las interfaces y el frontend llama a la API usando el mismo host desde el que se cargó la página (`window.location`), en vez de una URL fija (salvo que `VITE_API_URL` la fije, como en el build de producción), para que funcione igual en `localhost`, en red local o en Tailscale sin configuración extra.
-- **Login obligatorio en el despliegue público.** Ver "Login de un solo usuario" más arriba — la instancia pública nunca queda accesible sin credenciales.
 - **Auditoría de historial antes de hacer el repo público.** Antes de subir el proyecto a GitHub se auditó *todo* el historial de commits (no solo el estado actual) buscando cualquier dato real que hubiera quedado en un mensaje de commit o en un valor de ejemplo (placeholders de formulario, contraseñas por defecto). Se encontraron dos mensajes de commit que mencionaban entidades reales y un placeholder con una fecha real, y se reescribieron de forma no interactiva (`git filter-branch --msg-filter`) antes de publicar — el contenido de los commits no cambió, solo el texto descriptivo.
 
 ## Despliegue en producción
@@ -117,6 +126,7 @@ Es una app de finanzas personales reales, así que la privacidad no es un añadi
 - **Deploy automático al hacer merge a `main`, pero solo si CI pasa primero.** `.github/workflows/deploy.yml` escucha `workflow_run` del workflow `CI` (no el evento `push` directamente) y solo se ejecuta si `conclusion == 'success'` — un commit que rompe lint/tests/build nunca llega a desplegarse, aunque esté en `main`.
 - **La CI de GitHub Actions no tiene acceso de shell al servidor.** Se conecta por SSH con una clave dedicada (`DEPLOY_SSH_KEY`, generada solo para esto) que en `authorized_keys` del VPS lleva un `command="/home/ubuntu/deploy-rumbo.sh"` forzado más `no-pty,no-port-forwarding,no-X11-forwarding,no-agent-forwarding`: da igual qué comando mande el cliente SSH, el servidor solo ejecuta ese script. Si el secret se filtrara alguna vez, lo máximo que permite es volver a correr el propio deploy, no una shell arbitraria en un servidor que también aloja otros proyectos con datos reales.
 - **`deploy-rumbo.sh`** (en el VPS, fuera del repo) hace `git fetch` + `git reset --hard origin/main`, build de frontend y backend, `node-pg-migrate up` contra la base real (aditivo, igual que se hacía a mano) y `pm2 restart rumbo-api`; usa `flock` para no pisarse si dos deploys se solapan, y deja log en `/home/ubuntu/deploy-rumbo.log`.
+- **Paso de las tablas antiguas a la bóveda (una vez).** La migración `1795900000000_users-and-vaults` solo añade `users` y `vaults`; las tablas de antes (`accounts`, `incomes`…) se quedan hasta pasar los datos reales: `npm run export-legacy -- copia.json` en el servidor los saca en formato de bóveda, se crea la cuenta en la web, se importa la copia desde la puesta en marcha y se borra el fichero. Después, una migración borra las tablas antiguas.
 - **La huella del host SSH está fijada de antemano** en el propio workflow (no confianza-en-el-primer-uso desde el runner de GitHub), para no aceptar a ciegas la clave del servidor la primera vez que un runner efímero se conecta.
 
 ## Rigor de pruebas: bugs reales encontrados, no hipotéticos
@@ -140,17 +150,21 @@ Además, comparar recuentos de filas antes/después de cada tanda de pruebas man
 
 ```
 src/
-  domain/           tipos + cálculos financieros puros + parseo de extractos bancarios
-  data/             cliente HTTP, mapeo API↔dominio, hook de estado de la app, lectura de PDF
-  features/         una carpeta por pantalla, con sus formularios de alta
-  components/       UI reutilizable (ConfirmProvider, ...)
+  domain/           tipos, cálculos financieros puros, la bóveda (vault.ts), calculadoras, extractos bancarios
+  data/             cifrado (crypto.ts), cuenta (account.ts), sesión y clave (auth.ts), cliente HTTP, useFinancialData
+  features/         una carpeta por pantalla; auth/ (entrar, crear cuenta, recuperar), cuenta/ (puesta en marcha,
+                    «Tu cuenta»), publico/ (inicio, calculadoras, legales)
+  components/       UI reutilizable (ConfirmProvider, Link, ...)
+  router.ts         enrutado mínimo de las páginas públicas
   test/             setup de React Testing Library (jsdom, polyfills)
+public/             manifiesto PWA, iconos, robots.txt, sitemap.xml, capturas de la página de inicio
 backend/
   src/domain/       tipos + puertos
-  src/application/  casos de uso con validación
-  src/infrastructure/db/    migraciones, repositorios, seed
-  src/infrastructure/http/  servidor Fastify, rutas, autenticación opcional
-  src/test/         repositorio falso en memoria, pool de la BD de test
+  src/application/  casos de uso de usuarios y bóvedas
+  src/infrastructure/db/    migraciones, repositorios
+  src/infrastructure/http/  servidor Fastify, rutas, token de sesión, scrypt
+  src/scripts/      exportLegacy.ts (paso de las tablas antiguas a la bóveda)
+  src/test/         pool de la BD de test
 e2e/                suite Playwright de extremo a extremo (navegador real)
 docker-compose.yml  Postgres local
 ```
@@ -159,5 +173,5 @@ docker-compose.yml  Postgres local
 
 Ya hecho (estaba en esta lista, dejo constancia de qué era y cómo quedó): tests automatizados en las dos capas del backend y en dominio+componentes del frontend, suite E2E con Playwright en CI, CI de lint+test+build, backup automatizado de la base de datos, exportación de datos bajo demanda, y autenticación opcional por token. Lo que queda pendiente de verdad:
 
-- **Sin demo pública en vivo.** El README enseña capturas y un GIF, pero no hay una URL desplegada — desplegar hoy expondría un formulario editable sin autenticación a quien encuentre la URL (`API_TOKEN` existe justo para ese caso, pero decidir dónde alojarlo y con qué datos ficticios es una decisión de producto pendiente, no técnica).
+- **Páginas públicas prerenderizadas.** Hoy el inicio y las calculadoras se pintan en el navegador; Google las lee, pero prerenderizarlas en el build (como el portfolio) daría mejor posicionamiento y vista previa al compartirlas.
 - **Multi-banco limitado a tres formatos.** La importación de extractos solo reconoce ING (`.xls`/`.xlsx`/`.csv`), Bankinter y BBVA (PDF); añadir un banco nuevo significa escribir un parser nuevo (el patrón ya está puesto, pero no es automático).

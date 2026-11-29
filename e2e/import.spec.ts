@@ -1,13 +1,14 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { signUp } from "./signUp.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CSV_FIXTURE = path.join(__dirname, "fixtures", "extracto-ejemplo.csv");
 
 test("importa un extracto, detecta un gasto recurrente no apuntado y lo añade con un click", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Ingresos y Gastos" }).click();
+  await signUp(page);
+  await page.getByRole("button", { name: "Ingresos y Gastos", exact: true }).click();
 
   await page.getByRole("button", { name: "+ Añadir cuenta" }).click();
   await page.getByLabel("Nombre de la cuenta").fill("Cuenta Import E2E");

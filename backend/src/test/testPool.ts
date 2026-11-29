@@ -1,21 +1,8 @@
 import "dotenv/config";
 import { Pool } from "pg";
 
-// "profile" no está aquí a propósito: es una tabla singleton (siempre exactamente una
-// fila, sembrada una vez por la migración de seed), no una colección de fixtures de test
-// que tenga sentido vaciar entre tests.
-const TABLES = [
-  "transfers",
-  "debts",
-  "expenses",
-  "incomes",
-  "savings_trackers",
-  "properties",
-  "accounts",
-  // A diferencia de "profile", "flujo_positions" no tiene fila sembrada por una migración
-  // de seed: empieza vacía de verdad, así que sí tiene sentido vaciarla entre tests.
-  "flujo_positions",
-];
+// Las vacía entre tests: al borrar un usuario se borra su bóveda (ON DELETE CASCADE).
+const TABLES = ["vaults", "users"];
 
 /**
  * Pool conectado a TEST_DATABASE_URL, nunca a la base real. Falla pronto y con un

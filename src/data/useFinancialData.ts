@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
-  Account,
-  FinancialProfile,
   FlujoPositions,
   NewAccount,
   NewDebt,
@@ -11,101 +9,71 @@ import type {
   NewSavingsTracker,
   NewTransfer,
   Profile,
-  Property,
-  SavingsTracker,
 } from "../domain/types";
-import { calculateAge } from "../domain/calculations";
-import { createCrudClient, createSingletonClient } from "./api";
-import {
-  toApiDebt,
-  toApiExpense,
-  toApiIncome,
-  toDebt,
-  toExpenseItem,
-  toIncomeSource,
-  type ApiDebt,
-  type ApiExpense,
-  type ApiIncome,
-  type ApiTransfer,
-} from "./apiMappers";
+import * as ops from "../domain/vault";
+import { financialProfileOf, needsOnboarding, parseVault, type VaultData } from "../domain/vault";
+import { api, ApiError, type StoredVault } from "./api";
+import { getDataKey, notifyUnauthorized } from "./auth";
+import { decryptJson, encryptJson } from "./crypto";
 
-const accountClient = createCrudClient<Account, NewAccount>("/accounts");
-const profileClient = createSingletonClient<Profile>("/profile");
-const incomeClient = createCrudClient<ApiIncome, ReturnType<typeof toApiIncome>>("/incomes");
-const expenseClient = createCrudClient<ApiExpense, ReturnType<typeof toApiExpense>>("/expenses");
-const debtClient = createCrudClient<ApiDebt, ReturnType<typeof toApiDebt>>("/debts");
-const transferClient = createCrudClient<ApiTransfer, NewTransfer>("/transfers");
-const trackerClient = createCrudClient<SavingsTracker, NewSavingsTracker>("/savings-trackers");
-const propertyClient = createCrudClient<Property, NewProperty>("/properties");
-const flujoPositionsClient = createSingletonClient<FlujoPositions>("/flujo-positions");
+type Operation = (vault: VaultData) => VaultData;
 
+/** Cuántas veces se vuelve a aplicar un cambio si otro dispositivo guardó justo antes. */
+const MAX_CONFLICT_RETRIES = 3;
+
+const newId = () => globalThis.crypto.randomUUID();
+
+/**
+ * Los datos de la persona, desde su bóveda cifrada. La interfaz es la misma que cuando cada cosa era una petición a la
+ * API, así que las pantallas no cambian: cada cambio se aplica en el navegador (con las reglas de domain/vault.ts), se
+ * ve al momento y se guarda cifrado detrás. Si otro dispositivo guardó antes (409), se vuelve a aplicar el cambio
+ * encima de lo suyo, sin pisar nada.
+ */
 export function useFinancialData(enabled = true) {
-  const [profile, setProfile] = useState<FinancialProfile | null>(null);
-  const [rawProfile, setRawProfile] = useState<Profile | null>(null);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [trackers, setTrackers] = useState<SavingsTracker[]>([]);
-  const [properties, setProperties] = useState<Property[]>([]);
-  const [flujoPositions, setFlujoPositions] = useState<FlujoPositions>({});
+  const [vault, setVault] = useState<VaultData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const version = useRef(0);
+  const key = useRef<CryptoKey | null>(null);
+  // Los guardados van en fila: así cada uno parte de la versión que dejó el anterior.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const pending = useRef(0);
+
+  const open = useCallback(async (stored: StoredVault) => {
+    const raw = await decryptJson<VaultData>(key.current!, stored);
+    if (raw.format !== 1) throw new Error("Tus datos tienen un formato que esta versión de Rumbo no conoce. Recarga la página.");
+    version.current = stored.version;
+    return raw;
+  }, []);
 
   const reload = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
-      const [
-        apiProfile,
-        accountList,
-        apiIncomes,
-        apiExpenses,
-        apiDebts,
-        transfers,
-        trackerList,
-        propertyList,
-        positions,
-      ] = await Promise.all([
-        profileClient.get(),
-        accountClient.list(),
-        incomeClient.list(),
-        expenseClient.list(),
-        debtClient.list(),
-        transferClient.list(),
-        trackerClient.list(),
-        propertyClient.list(),
-        flujoPositionsClient.get(),
-      ]);
-      setAccounts(accountList);
-      setTrackers(trackerList);
-      setProperties(propertyList);
-      setFlujoPositions(positions);
-      setRawProfile(apiProfile);
-      setProfile({
-        age: calculateAge(apiProfile.birthDate),
-        incomes: apiIncomes.map(toIncomeSource),
-        expenses: apiExpenses.map(toExpenseItem),
-        debts: apiDebts.map(toDebt),
-        transfers,
-        emergencyFund: { targetMonths: apiProfile.emergencyFundTargetMonths },
-      });
+      key.current = await getDataKey();
+      if (!key.current) {
+        notifyUnauthorized();
+        return;
+      }
+      const stored = await api.getVault();
+      // Si hay cambios por guardar, lo de este dispositivo es lo más nuevo: no se pisa con lo del servidor.
+      if (pending.current === 0) setVault(await open(stored));
     } catch (e) {
+      if (e instanceof ApiError && e.status === 401) return;
       setError(e instanceof Error ? e.message : "Error cargando los datos");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (enabled) reload();
   }, [enabled, reload]);
 
-  // Sin esto, una pestaña que llevaba un rato abierta (o el móvil, al volver de segundo
-  // plano) se queda mostrando los datos de la última vez que cargó, aunque mientras tanto
-  // se haya cambiado algo desde otra pestaña, otro dispositivo o un script de importación.
+  // Al volver a la pestaña o al móvil, trae lo que se haya cambiado desde otro dispositivo.
   useEffect(() => {
     if (!enabled) return;
-    function refetchIfVisible() {
-      if (document.visibilityState === "visible") reload();
-    }
+    const refetchIfVisible = () => document.visibilityState === "visible" && reload();
     window.addEventListener("focus", reload);
     document.addEventListener("visibilitychange", refetchIfVisible);
     return () => {
@@ -114,101 +82,116 @@ export function useFinancialData(enabled = true) {
     };
   }, [enabled, reload]);
 
+  /** Guarda `next`; si otro dispositivo guardó antes, aplica `operation` sobre lo suyo y lo intenta otra vez. */
+  const persist = useCallback(
+    (next: VaultData, operation: Operation) => {
+      pending.current++;
+      setSaving(true);
+      const job = queue.current.then(async () => {
+        let candidate = next;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            const { version: saved } = await api.saveVault(await encryptJson(key.current!, candidate), version.current);
+            version.current = saved;
+            return;
+          } catch (e) {
+            if (!(e instanceof ApiError) || e.status !== 409 || attempt >= MAX_CONFLICT_RETRIES) throw e;
+            candidate = operation(await open(e.body.vault as StoredVault));
+            setVault(candidate);
+          }
+        }
+      });
+      queue.current = job.catch(() => {});
+      return job
+        .catch(async (e) => {
+          // No se ha podido guardar: se vuelve a lo que hay en el servidor para no enseñar algo que no está guardado.
+          setError(`No se ha podido guardar el último cambio (${e instanceof Error ? e.message : "error"}). Se ha deshecho.`);
+          pending.current--;
+          await reload();
+          pending.current++;
+          throw e;
+        })
+        .finally(() => {
+          pending.current--;
+          if (pending.current === 0) setSaving(false);
+        });
+    },
+    [open, reload],
+  );
+
+  /** Aplica un cambio: se ve al momento y se guarda cifrado. Si no cumple las reglas, lanza el motivo (el formulario
+   * lo enseña) y no cambia nada. */
+  const apply = useCallback(
+    async (operation: Operation) => {
+      if (!vault) throw new Error("Los datos todavía se están cargando");
+      const next = operation(vault);
+      setVault(next);
+      await persist(next, operation);
+    },
+    [vault, persist],
+  );
+
   return {
-    profile,
-    rawProfile,
-    accounts,
-    trackers,
-    properties,
-    flujoPositions,
+    vault,
+    profile: vault ? financialProfileOf(vault) : null,
+    rawProfile: vault?.profile ?? null,
+    accounts: vault?.accounts ?? [],
+    trackers: vault?.trackers ?? [],
+    properties: vault?.properties ?? [],
+    flujoPositions: vault?.flujoPositions ?? {},
+    needsOnboarding: vault ? needsOnboarding(vault) : false,
     loading,
+    saving,
     error,
-    // A propósito, sin `reload()` detrás: guardar dónde ha arrastrado el usuario una bola
-    // no debería volver a pedir todo el resto de datos financieros (ver FlujoScreen, que
-    // ya evita recalcular su layout salvo que esos otros datos cambien de verdad).
-    updateFlujoPositions: async (positions: FlujoPositions) => {
-      const updated = await flujoPositionsClient.update(positions);
-      setFlujoPositions(updated);
+    reload,
+    /** Sustituye todos los datos por una copia (importar). Valida la copia antes. */
+    importCopy: (copy: unknown) => {
+      const imported = parseVault(copy);
+      return apply(() => imported);
     },
-    updateProfile: async (entity: Profile) => {
-      await profileClient.update(entity);
-      await reload();
+    updateFlujoPositions: (positions: FlujoPositions) => apply((v) => ops.updateFlujoPositions(v, positions)),
+    updateProfile: (entity: Profile) => apply((v) => ops.updateProfile(v, entity)),
+    addAccount: (entity: NewAccount) => {
+      const id = newId();
+      return apply((v) => ops.addAccount(v, entity, id));
     },
-    addAccount: async (entity: NewAccount) => {
-      await accountClient.create(entity);
-      await reload();
+    updateAccount: (id: string, entity: NewAccount) => apply((v) => ops.updateAccount(v, id, entity)),
+    removeAccount: (id: string) => apply((v) => ops.removeAccount(v, id)),
+    addIncome: (entity: NewIncomeSource) => {
+      const id = newId();
+      return apply((v) => ops.addIncome(v, entity, id));
     },
-    updateAccount: async (id: string, entity: NewAccount) => {
-      await accountClient.update(id, entity);
-      await reload();
+    updateIncome: (id: string, entity: NewIncomeSource) => apply((v) => ops.updateIncome(v, id, entity)),
+    removeIncome: (id: string) => apply((v) => ops.removeIncome(v, id)),
+    addExpense: (entity: NewExpenseItem) => {
+      const id = newId();
+      return apply((v) => ops.addExpense(v, entity, id));
     },
-    removeAccount: async (id: string) => {
-      await accountClient.remove(id);
-      await reload();
+    updateExpense: (id: string, entity: NewExpenseItem) => apply((v) => ops.updateExpense(v, id, entity)),
+    removeExpense: (id: string) => apply((v) => ops.removeExpense(v, id)),
+    addDebt: (entity: NewDebt) => {
+      const id = newId();
+      return apply((v) => ops.addDebt(v, entity, id));
     },
-    addIncome: async (entity: NewIncomeSource) => {
-      await incomeClient.create(toApiIncome(entity));
-      await reload();
+    removeDebt: (id: string) => apply((v) => ops.removeDebt(v, id)),
+    addTransfer: (entity: NewTransfer) => {
+      const id = newId();
+      return apply((v) => ops.addTransfer(v, entity, id));
     },
-    updateIncome: async (id: string, entity: NewIncomeSource) => {
-      await incomeClient.update(id, toApiIncome(entity));
-      await reload();
+    removeTransfer: (id: string) => apply((v) => ops.removeTransfer(v, id)),
+    addTracker: (entity: NewSavingsTracker) => {
+      const id = newId();
+      return apply((v) => ops.addTracker(v, entity, id));
     },
-    removeIncome: async (id: string) => {
-      await incomeClient.remove(id);
-      await reload();
+    updateTracker: (id: string, entity: NewSavingsTracker) => apply((v) => ops.updateTracker(v, id, entity)),
+    removeTracker: (id: string) => apply((v) => ops.removeTracker(v, id)),
+    addProperty: (entity: NewProperty) => {
+      const id = newId();
+      return apply((v) => ops.addProperty(v, entity, id));
     },
-    addExpense: async (entity: NewExpenseItem) => {
-      await expenseClient.create(toApiExpense(entity));
-      await reload();
-    },
-    updateExpense: async (id: string, entity: NewExpenseItem) => {
-      await expenseClient.update(id, toApiExpense(entity));
-      await reload();
-    },
-    removeExpense: async (id: string) => {
-      await expenseClient.remove(id);
-      await reload();
-    },
-    addDebt: async (entity: NewDebt) => {
-      await debtClient.create(toApiDebt(entity));
-      await reload();
-    },
-    removeDebt: async (id: string) => {
-      await debtClient.remove(id);
-      await reload();
-    },
-    addTransfer: async (entity: NewTransfer) => {
-      await transferClient.create(entity);
-      await reload();
-    },
-    removeTransfer: async (id: string) => {
-      await transferClient.remove(id);
-      await reload();
-    },
-    addTracker: async (entity: NewSavingsTracker) => {
-      await trackerClient.create(entity);
-      await reload();
-    },
-    updateTracker: async (id: string, entity: NewSavingsTracker) => {
-      await trackerClient.update(id, entity);
-      await reload();
-    },
-    removeTracker: async (id: string) => {
-      await trackerClient.remove(id);
-      await reload();
-    },
-    addProperty: async (entity: NewProperty) => {
-      await propertyClient.create(entity);
-      await reload();
-    },
-    updateProperty: async (id: string, entity: NewProperty) => {
-      await propertyClient.update(id, entity);
-      await reload();
-    },
-    removeProperty: async (id: string) => {
-      await propertyClient.remove(id);
-      await reload();
-    },
+    updateProperty: (id: string, entity: NewProperty) => apply((v) => ops.updateProperty(v, id, entity)),
+    removeProperty: (id: string) => apply((v) => ops.removeProperty(v, id)),
   };
 }
+
+export type FinancialData = ReturnType<typeof useFinancialData>;
