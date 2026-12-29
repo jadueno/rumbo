@@ -186,6 +186,7 @@ function FinanceApp({ onSignedOut }: { onSignedOut: () => void }) {
                   onUpdateExpense={data.updateExpense}
                   onRemoveExpense={data.removeExpense}
                   onAddTransfer={data.addTransfer}
+                  onUpdateTransfer={data.updateTransfer}
                   onRemoveTransfer={data.removeTransfer}
                 />
               )}

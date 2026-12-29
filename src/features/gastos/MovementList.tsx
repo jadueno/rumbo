@@ -50,6 +50,19 @@ export function PropertyTag({
   return <span className="ml-2 text-xs text-[var(--text-muted)]">({text})</span>;
 }
 
+export function EditButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`rounded-lg px-1.5 py-1 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--gridline)] hover:text-[var(--text-primary)] ${focusRing}`}
+    >
+      Editar
+    </button>
+  );
+}
+
 export function DeleteButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button

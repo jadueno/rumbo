@@ -1,25 +1,28 @@
 import { useState } from "react";
-import type { NewTransfer } from "../../domain/types";
+import type { NewTransfer, Transfer } from "../../domain/types";
 import { Field, inputClass } from "../../components/Field";
 import { Button } from "../../components/Button";
 
 export function AddTransferForm({
   accountNames,
   defaultFromAccount,
+  initial,
   onSubmit,
   onCancel,
 }: {
   accountNames: string[];
   /** Al abrir desde una cuenta concreta: precarga "Desde" con esa cuenta. */
   defaultFromAccount?: string;
+  /** Presente al editar una transferencia: precarga sus cuentas y su importe. */
+  initial?: Transfer;
   onSubmit: (transfer: NewTransfer) => Promise<void>;
   onCancel: () => void;
 }) {
-  const [fromAccount, setFromAccount] = useState(defaultFromAccount ?? accountNames[0] ?? "");
+  const [fromAccount, setFromAccount] = useState(initial?.fromAccount ?? defaultFromAccount ?? accountNames[0] ?? "");
   const [toAccount, setToAccount] = useState(
-    accountNames.find((a) => a !== (defaultFromAccount ?? accountNames[0])) ?? accountNames[0] ?? "",
+    initial?.toAccount ?? accountNames.find((a) => a !== (defaultFromAccount ?? accountNames[0])) ?? accountNames[0] ?? "",
   );
-  const [monthlyAmount, setMonthlyAmount] = useState<number | "">("");
+  const [monthlyAmount, setMonthlyAmount] = useState<number | "">(initial?.monthlyAmount ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sameAccount = fromAccount !== "" && fromAccount === toAccount;
@@ -99,7 +102,7 @@ export function AddTransferForm({
       )}
       <div className="flex gap-2">
         <Button type="submit" tone="ink" disabled={submitting || accountNames.length === 0 || sameAccount}>
-          {submitting ? "Guardando…" : "Guardar transferencia"}
+          {submitting ? "Guardando…" : initial ? "Guardar cambios" : "Guardar transferencia"}
         </Button>
         <Button variant="ghost" onClick={onCancel}>
           Cancelar

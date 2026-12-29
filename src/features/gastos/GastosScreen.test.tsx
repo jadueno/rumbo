@@ -36,6 +36,7 @@ function renderScreen(profile: FinancialProfile, trackers: SavingsTracker[] = []
     onUpdateExpense: vi.fn().mockResolvedValue(undefined),
     onRemoveExpense: vi.fn().mockResolvedValue(undefined),
     onAddTransfer: vi.fn().mockResolvedValue(undefined),
+    onUpdateTransfer: vi.fn().mockResolvedValue(undefined),
     onRemoveTransfer: vi.fn().mockResolvedValue(undefined),
   };
   render(
@@ -237,5 +238,23 @@ describe("GastosScreen", () => {
     expect(screen.queryByRole("button", { name: "Usar como fondo de emergencia" })).not.toBeInTheDocument();
     // 6 meses × 925 € = 5550 €, más la reserva de 300 € (25 × 12).
     expect(screen.getByText(/^Debería tener guardado/).textContent).toMatch(/5850\s€/);
+  });
+
+  it("edita el importe de una transferencia desde la cuenta que la envía", async () => {
+    const user = userEvent.setup();
+    const handlers = renderScreen(
+      baseProfile({ transfers: [{ id: "t1", fromAccount: "ING", toAccount: "Ibercaja", monthlyAmount: 1100 }] }),
+    );
+
+    // Sale en las dos cuentas (envía y recibe); se edita desde la que envía.
+    await user.click(screen.getAllByRole("button", { name: "Editar transferencia de ING a Ibercaja" })[0]!);
+    const amount = screen.getByLabelText("Importe mensual (€)");
+    expect(amount).toHaveValue(1100);
+    await user.clear(amount);
+    await user.type(amount, "1200");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    expect(handlers.onUpdateTransfer).toHaveBeenCalledWith("t1", { fromAccount: "ING", toAccount: "Ibercaja", monthlyAmount: 1200 });
+    expect(handlers.onAddTransfer).not.toHaveBeenCalled();
   });
 });

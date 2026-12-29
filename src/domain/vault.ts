@@ -245,6 +245,10 @@ export const addTransfer = (vault: VaultData, entity: NewTransfer, id: string): 
   ...vault,
   transfers: [...vault.transfers, { ...validTransfer(vault, entity), id }],
 });
+export const updateTransfer = (vault: VaultData, id: string, entity: NewTransfer): VaultData => ({
+  ...vault,
+  transfers: replace(vault.transfers, id, validTransfer(vault, entity), "La transferencia"),
+});
 export const removeTransfer = (vault: VaultData, id: string): VaultData => ({ ...vault, transfers: vault.transfers.filter((t) => t.id !== id) });
 
 /** Solo un fondo de emergencia, y cada cuenta en un único seguimiento (si no, se contaría dos veces). */

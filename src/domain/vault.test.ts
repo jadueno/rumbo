@@ -13,6 +13,7 @@ import {
   removeAccount,
   removeProperty,
   updateAccount,
+  updateTransfer,
   updateProfile,
   updateTracker,
   VaultError,
@@ -50,6 +51,14 @@ describe("bóveda", () => {
     expect(vault.expenses[0]!.yearly).toBe(true);
     expect("yearly" in vault.expenses[1]!).toBe(false);
     expect(parseVault(JSON.parse(JSON.stringify(vault)))).toEqual(vault);
+  });
+
+  it("editar una transferencia cambia su importe con las mismas reglas que al crearla", () => {
+    let vault = withAccounts("Ahorro", "Corriente");
+    vault = addTransfer(vault, { fromAccount: "Ahorro", toAccount: "Corriente", monthlyAmount: 1100 }, "t1");
+    vault = updateTransfer(vault, "t1", { fromAccount: "Ahorro", toAccount: "Corriente", monthlyAmount: 1200 });
+    expect(vault.transfers).toEqual([{ id: "t1", fromAccount: "Ahorro", toAccount: "Corriente", monthlyAmount: 1200 }]);
+    expect(() => updateTransfer(vault, "t1", { fromAccount: "Ahorro", toAccount: "Ahorro", monthlyAmount: 10 })).toThrow("misma cuenta");
   });
 
   it("renombrar una cuenta la cambia en ingresos, gastos, transferencias y seguimientos", () => {

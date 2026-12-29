@@ -8,6 +8,7 @@ import type {
   NewIncomeSource,
   NewTransfer,
   Property,
+  Transfer,
   NewSavingsTracker,
   SavingsTracker,
 } from "../../domain/types";
@@ -22,7 +23,7 @@ import {
 } from "../../domain/calculations";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
-import { DeleteButton, MovementList, MovementRow, PropertyTag, YearlyTag } from "./MovementList";
+import { DeleteButton, EditButton, MovementList, MovementRow, PropertyTag, YearlyTag } from "./MovementList";
 import { IconBadge } from "../../components/IconBadge";
 import { IncomeIcon } from "../../components/icons";
 import { focusRing } from "../../components/Field";
@@ -58,6 +59,7 @@ interface Props {
   onUpdateExpense: (id: string, expense: NewExpenseItem) => Promise<void>;
   onRemoveExpense: (id: string) => Promise<void>;
   onAddTransfer: (transfer: NewTransfer) => Promise<void>;
+  onUpdateTransfer: (id: string, transfer: NewTransfer) => Promise<void>;
   onRemoveTransfer: (id: string) => Promise<void>;
 }
 
@@ -77,6 +79,7 @@ export function GastosScreen({
   onUpdateExpense,
   onRemoveExpense,
   onAddTransfer,
+  onUpdateTransfer,
   onRemoveTransfer,
 }: Props) {
   const confirm = useConfirm();
@@ -86,7 +89,7 @@ export function GastosScreen({
   // null = cerrado. `expense` presente = editar ese gasto; ausente = alta nueva
   // (opcionalmente con `account` precargado, al abrirlo desde la tarjeta de una cuenta).
   const [expenseModal, setExpenseModal] = useState<{ expense?: ExpenseItem; account?: string } | null>(null);
-  const [transferModal, setTransferModal] = useState<{ defaultFromAccount?: string } | null>(null);
+  const [transferModal, setTransferModal] = useState<{ defaultFromAccount?: string; transfer?: Transfer } | null>(null);
   // La cuenta desde la que se pidió marcar el fondo de emergencia; null = cerrado.
   const [fundAccount, setFundAccount] = useState<string | null>(null);
   const fundTracker = emergencyFundTracker(trackers);
@@ -460,6 +463,7 @@ export function GastosScreen({
                           <span className="tabular-nums font-medium" style={{ color: "var(--series-violet)" }}>
                             +{formatEUR(t.monthlyAmount)}
                           </span>
+                          <EditButton onClick={() => setTransferModal({ transfer: t })} label={`Editar transferencia de ${t.fromAccount} a ${t.toAccount}`} />
                           <DeleteButton onClick={() => handleRemoveTransfer(t.id)} label="Eliminar transferencia" />
                         </span>
                       </MovementRow>
@@ -476,6 +480,7 @@ export function GastosScreen({
                           <span className="tabular-nums font-medium" style={{ color: "var(--series-violet)" }}>
                             −{formatEUR(t.monthlyAmount)}
                           </span>
+                          <EditButton onClick={() => setTransferModal({ transfer: t })} label={`Editar transferencia de ${t.fromAccount} a ${t.toAccount}`} />
                           <DeleteButton onClick={() => handleRemoveTransfer(t.id)} label="Eliminar transferencia" />
                         </span>
                       </MovementRow>
@@ -500,14 +505,7 @@ export function GastosScreen({
                           <span className="tabular-nums font-medium text-[var(--text-primary)]">
                             −{formatEUR(item.monthlyAmount)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setExpenseModal({ expense: item })}
-                            aria-label={`Editar gasto ${item.label}`}
-                            className={`rounded-lg px-1.5 py-1 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--gridline)] hover:text-[var(--text-primary)] ${focusRing}`}
-                          >
-                            Editar
-                          </button>
+                          <EditButton onClick={() => setExpenseModal({ expense: item })} label={`Editar gasto ${item.label}`} />
                           <DeleteButton
                             onClick={() => handleRemoveExpense(item.label, item.id)}
                             label={`Eliminar gasto ${item.label}`}
@@ -541,11 +539,12 @@ export function GastosScreen({
       )}
 
       {transferModal && (
-        <Modal title="Añadir transferencia" onClose={() => setTransferModal(null)}>
+        <Modal title={transferModal.transfer ? "Editar transferencia" : "Añadir transferencia"} onClose={() => setTransferModal(null)}>
           <AddTransferForm
             accountNames={accountNames}
             defaultFromAccount={transferModal.defaultFromAccount}
-            onSubmit={onAddTransfer}
+            initial={transferModal.transfer}
+            onSubmit={(t) => (transferModal.transfer ? onUpdateTransfer(transferModal.transfer.id, t) : onAddTransfer(t))}
             onCancel={() => setTransferModal(null)}
           />
         </Modal>

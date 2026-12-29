@@ -178,6 +178,7 @@ export function useFinancialData(enabled = true) {
       const id = newId();
       return apply((v) => ops.addTransfer(v, entity, id));
     },
+    updateTransfer: (id: string, entity: NewTransfer) => apply((v) => ops.updateTransfer(v, id, entity)),
     removeTransfer: (id: string) => apply((v) => ops.removeTransfer(v, id)),
     addTracker: (entity: NewSavingsTracker) => {
       const id = newId();
