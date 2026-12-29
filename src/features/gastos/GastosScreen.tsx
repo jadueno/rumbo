@@ -18,6 +18,7 @@ import {
 } from "../../domain/calculations";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
+import { MovementList, MovementRow } from "./MovementList";
 import { IconBadge } from "../../components/IconBadge";
 import { IncomeIcon } from "../../components/icons";
 import { focusRing } from "../../components/Field";
@@ -382,9 +383,9 @@ export function GastosScreen({
                 ) : null}
 
                 {incomeItems.length > 0 && (
-                  <ul className="mt-4 flex flex-col gap-1 border-t border-[var(--gridline)] pt-3 text-sm">
+                  <MovementList className="mt-4">
                     {incomeItems.map((i) => (
-                      <li key={i.id} className="flex items-center justify-between gap-2">
+                      <MovementRow key={i.id}>
                         <span className="text-[var(--text-secondary)]">
                           {i.label}
                           <PropertyTag propertyId={i.propertyId} note={i.property} properties={properties} />
@@ -398,15 +399,15 @@ export function GastosScreen({
                             label={`Eliminar ingreso ${i.label} de ${account}`}
                           />
                         </span>
-                      </li>
+                      </MovementRow>
                     ))}
-                  </ul>
+                  </MovementList>
                 )}
 
                 {transfersIn.length > 0 && (
-                  <ul className="mt-3 flex flex-col gap-1 border-t border-[var(--gridline)] pt-3 text-sm">
+                  <MovementList>
                     {transfersIn.map((t) => (
-                      <li key={t.id} className="flex items-center justify-between gap-2">
+                      <MovementRow key={t.id}>
                         <span className="text-[var(--text-secondary)]">← Transferencia de {t.fromAccount}</span>
                         <span className="flex items-center gap-2">
                           <span className="tabular-nums font-medium" style={{ color: "var(--series-violet)" }}>
@@ -414,15 +415,15 @@ export function GastosScreen({
                           </span>
                           <DeleteButton onClick={() => handleRemoveTransfer(t.id)} label="Eliminar transferencia" />
                         </span>
-                      </li>
+                      </MovementRow>
                     ))}
-                  </ul>
+                  </MovementList>
                 )}
 
                 {transfersOut.length > 0 && (
-                  <ul className="mt-3 flex flex-col gap-1 border-t border-[var(--gridline)] pt-3 text-sm">
+                  <MovementList>
                     {transfersOut.map((t) => (
-                      <li key={t.id} className="flex items-center justify-between gap-2">
+                      <MovementRow key={t.id}>
                         <span className="text-[var(--text-secondary)]">→ Transferencia a {t.toAccount}</span>
                         <span className="flex items-center gap-2">
                           <span className="tabular-nums font-medium" style={{ color: "var(--series-violet)" }}>
@@ -430,15 +431,15 @@ export function GastosScreen({
                           </span>
                           <DeleteButton onClick={() => handleRemoveTransfer(t.id)} label="Eliminar transferencia" />
                         </span>
-                      </li>
+                      </MovementRow>
                     ))}
-                  </ul>
+                  </MovementList>
                 )}
 
                 {items.length > 0 && (
-                  <ul className="mt-3 flex flex-col gap-1 border-t border-[var(--gridline)] pt-3 text-sm">
+                  <MovementList>
                     {items.map((item) => (
-                      <li key={item.id} className="flex items-center justify-between gap-2">
+                      <MovementRow key={item.id}>
                         <span className="text-[var(--text-primary)]">
                           {item.label}
                           <PropertyTag
@@ -464,9 +465,9 @@ export function GastosScreen({
                             label={`Eliminar gasto ${item.label}`}
                           />
                         </span>
-                      </li>
+                      </MovementRow>
                     ))}
-                  </ul>
+                  </MovementList>
                 )}
               </Card>
             );
