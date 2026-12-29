@@ -240,6 +240,22 @@ describe("GastosScreen", () => {
     expect(screen.getByText(/^Debería tener guardado/).textContent).toMatch(/5850\s€/);
   });
 
+  it("la cuenta de una inversión enseña lo que debería tener, con el mismo cálculo que Ahorro", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 29));
+    const profile = baseProfile({
+      transfers: [{ id: "t1", fromAccount: "Ibercaja", toAccount: "ING", monthlyAmount: 160 }],
+    });
+    const tracker: SavingsTracker = { id: "s1", kind: "investment", name: "Cartera", account: "ING", initialBalance: 3780, initialBalanceAsOf: "2026-07" };
+    renderScreen(profile, [tracker]);
+    vi.useRealTimers();
+
+    // 3780 € de julio más 160 € al mes durante 5 meses.
+    const line = screen.getByText(/^Debería tener:/);
+    expect(line.textContent).toMatch(/4580\s€/);
+    expect(line.textContent).toMatch(/Partiendo de 3780\s€ en julio de 2026, \+160\s€ al mes/);
+  });
+
   it("edita el importe de una transferencia desde la cuenta que la envía", async () => {
     const user = userEvent.setup();
     const handlers = renderScreen(

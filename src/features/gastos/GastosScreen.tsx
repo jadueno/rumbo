@@ -35,6 +35,7 @@ import { AddTransferForm } from "./AddTransferForm";
 import { AddAccountForm } from "./AddAccountForm";
 import { SetupEmergencyFundForm } from "../ahorro/SetupEmergencyFundForm";
 import { EmergencyFundGoal, EmergencyFundTag } from "./AccountEmergencyFund";
+import { AccountInvestments } from "./AccountInvestments";
 import { UploadIcon } from "../../components/icons";
 
 // xlsx y pdfjs-dist (que solo hacen falta para leer extractos bancarios) pesan ~1MB
@@ -414,6 +415,10 @@ export function GastosScreen({
                     reserve={reserve}
                   />
                 )}
+                <AccountInvestments
+                  investments={trackers.filter((t) => t.kind === "investment" && t.account === account)}
+                  accountBalances={accountBalances}
+                />
                 {reserve > 0 && !isFund && (
                   <p className="mt-2 text-sm text-[var(--text-secondary)]">
                     Reserva: <strong className="font-bold text-[var(--series-savings)]">{formatEUR(reserve)}</strong>
