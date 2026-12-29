@@ -97,6 +97,7 @@ Notas:
 - El **saldo pendiente de cada deuda** no se edita a mano: cada deuda guarda su saldo conocido y el mes al que corresponde (`balanceAsOf`), y la app resta una cuota por cada mes transcurrido desde entonces.
 - El **fondo de emergencia y las inversiones** (pantalla "Ahorro") funcionan igual que las deudas pero al revés: se vinculan a una cuenta y guardan un saldo de partida + el mes al que corresponde, y la app suma sola cada mes el balance neto de esa cuenta desde entonces. El fondo de emergencia es como mucho uno; las inversiones pueden ser varias.
 - El **score de salud financiera** (pantalla "Resumen") combina tasa de ahorro, carga de deuda, progreso del fondo de emergencia y dinero ocioso en un único número 0-100, con desglose explicado factor a factor.
+- Cada **cuenta** (pantalla "Ingresos y Gastos") enseña sus ingresos, gastos y transferencias. Un gasto se puede marcar como **pago anual repartido en 12 meses** (seguros, IBI…): su total anual forma la **reserva** de la cuenta, el dinero que debe quedar siempre en ella a final de mes para cuando llegue el cargo. Al tocar una fila de movimientos se queda marcada, para ir revisando.
 - Las **propiedades** (pantalla "Ahorro") guardan nombre + valor estimado de mercado, que suma al patrimonio neto. Si dan alquiler, se vincula el ingreso (y los gastos) a esa propiedad para ver el beneficio neto.
 
 ## Estructura

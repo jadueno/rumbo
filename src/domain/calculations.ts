@@ -8,6 +8,14 @@ export function totalMonthlyExpenses(profile: FinancialProfile): number {
   return sum(profile.expenses.map((e) => e.monthlyAmount));
 }
 
+/**
+ * La reserva de una cuenta: el total al año de sus pagos anuales repartidos por meses. Es lo que debe quedar en la
+ * cuenta a final de mes para que, cuando llegue uno de esos cargos, el dinero esté.
+ */
+export function accountReserve(profile: FinancialProfile, account: string): number {
+  return sum(profile.expenses.filter((e) => e.account === account && e.yearly).map((e) => e.monthlyAmount)) * 12;
+}
+
 export interface AccountBalance {
   account: string;
   income: number;

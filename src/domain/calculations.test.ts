@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountReserve,
   accountsInDeficit,
   balanceByAccount,
   buildRecommendations,
@@ -81,6 +82,25 @@ describe("netMonthlyCashflow", () => {
       expenses: [{ id: "1", group: "Fijos", account: "A", label: "Alquiler", monthlyAmount: 1500 }],
     });
     expect(netMonthlyCashflow(profile)).toBe(-500);
+  });
+});
+
+describe("accountReserve", () => {
+  it("suma ×12 los pagos anuales repartidos de esa cuenta, sin contar los mensuales ni los de otras cuentas", () => {
+    const profile = {
+      age: 30,
+      incomes: [],
+      debts: [],
+      transfers: [],
+      expenses: [
+        { id: "e1", group: "Fijos" as const, account: "Nómina", label: "Seguro de hogar", monthlyAmount: 37, yearly: true as const },
+        { id: "e2", group: "Fijos" as const, account: "Nómina", label: "IBI", monthlyAmount: 34, yearly: true as const },
+        { id: "e3", group: "Fijos" as const, account: "Nómina", label: "Luz", monthlyAmount: 100 },
+        { id: "e4", group: "Fijos" as const, account: "Ahorro", label: "Seguro coche", monthlyAmount: 30, yearly: true as const },
+      ],
+    };
+    expect(accountReserve(profile as never, "Nómina")).toBe(852);
+    expect(accountReserve(profile as never, "Sin pagos")).toBe(0);
   });
 });
 

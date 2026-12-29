@@ -76,4 +76,16 @@ describe("AddExpenseForm", () => {
     expect(screen.getByText("Primero crea una cuenta.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Guardar gasto" })).toBeDisabled();
   });
+  it("marca el gasto como pago anual repartido en 12 meses", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<AddExpenseForm accountNames={["ING"]} properties={[]} onSubmit={onSubmit} onCancel={vi.fn()} />);
+
+    await user.type(screen.getByLabelText("Concepto"), "Seguro de hogar");
+    await user.type(screen.getByLabelText("Importe mensual (€)"), "37");
+    await user.click(screen.getByRole("checkbox", { name: /Pago anual repartido en 12 meses/ }));
+    await user.click(screen.getByRole("button", { name: "Guardar gasto" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ label: "Seguro de hogar", yearly: true }));
+  });
 });

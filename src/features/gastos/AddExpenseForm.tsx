@@ -31,6 +31,7 @@ export function AddExpenseForm({
   const [propertyId, setPropertyId] = useState(initial?.propertyId ?? "");
   const [label, setLabel] = useState(initial?.label ?? "");
   const [monthlyAmount, setMonthlyAmount] = useState<number | "">(initial?.monthlyAmount ?? "");
+  const [yearly, setYearly] = useState(initial?.yearly === true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,6 +50,7 @@ export function AddExpenseForm({
             propertyId: propertyId || undefined,
             label,
             monthlyAmount: Number(monthlyAmount),
+            ...(yearly ? { yearly: true as const } : {}),
           });
           onCancel();
         } catch (err) {
@@ -126,6 +128,20 @@ export function AddExpenseForm({
           />
         </Field>
       </div>
+      <label className="flex items-start gap-2 text-sm text-[var(--text-secondary)]">
+        <input
+          type="checkbox"
+          checked={yearly}
+          onChange={(e) => setYearly(e.target.checked)}
+          className="mt-0.5 size-4 accent-[var(--series-savings)]"
+        />
+        <span>
+          <span className="font-medium text-[var(--text-primary)]">Pago anual repartido en 12 meses</span>
+          <span className="block text-xs text-[var(--text-muted)]">
+            Seguros, IBI y otros cargos de una o pocas veces al año. Su total anual pasa a la reserva de la cuenta.
+          </span>
+        </span>
+      </label>
       {error && (
         <p className="text-xs" style={{ color: "var(--status-critical)" }}>
           {error}

@@ -30,6 +30,11 @@ export interface ExpenseItem {
   propertyId?: string;
   label: string;
   monthlyAmount: number;
+  /**
+   * Pago de una o varias veces al año (seguros, IBI…) apuntado como su parte de cada mes. Su total anual es la
+   * reserva de la cuenta: el dinero que debe quedar siempre en ella para cuando llegue el cargo.
+   */
+  yearly?: true;
 }
 
 export type NewExpenseItem = Omit<ExpenseItem, "id">;

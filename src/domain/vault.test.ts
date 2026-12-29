@@ -43,6 +43,15 @@ describe("bóveda", () => {
     expect(() => updateProfile(vault, { name: "Ana", birthDate: "1990-05-01", emergencyFundTargetMonths: 0 })).toThrow(VaultError);
   });
 
+  it("un gasto anual repartido guarda su marca y sobrevive a guardar y cargar la bóveda; sin marca no se guarda nada", () => {
+    let vault = withAccounts("Nómina");
+    vault = addExpense(vault, { group: "Fijos", account: "Nómina", label: "IBI", monthlyAmount: 34, yearly: true }, "e1");
+    vault = addExpense(vault, { group: "Fijos", account: "Nómina", label: "Luz", monthlyAmount: 100 }, "e2");
+    expect(vault.expenses[0]!.yearly).toBe(true);
+    expect("yearly" in vault.expenses[1]!).toBe(false);
+    expect(parseVault(JSON.parse(JSON.stringify(vault)))).toEqual(vault);
+  });
+
   it("renombrar una cuenta la cambia en ingresos, gastos, transferencias y seguimientos", () => {
     let vault = withAccounts("Nómina", "Ahorro", "Broker");
     vault = addIncome(vault, { account: "Nómina", label: "Sueldo", monthlyAmount: 2000 }, "i1");

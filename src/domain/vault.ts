@@ -122,8 +122,10 @@ function validIncome(vault: VaultData, entity: NewIncomeSource): NewIncomeSource
 
 function validExpense(vault: VaultData, entity: NewExpenseItem): NewExpenseItem {
   if (!EXPENSE_GROUPS.includes(entity.group)) throw new VaultError(`La categoría debe ser una de: ${EXPENSE_GROUPS.join(", ")}`);
+  const { yearly, ...rest } = entity;
   return propertyLink(vault, {
-    ...entity,
+    ...rest,
+    ...(yearly === true ? { yearly } : {}),
     account: accountExists(vault, entity.account, "La cuenta"),
     label: nonEmpty(entity.label, "El concepto"),
     monthlyAmount: amount(entity.monthlyAmount, "El importe mensual"),

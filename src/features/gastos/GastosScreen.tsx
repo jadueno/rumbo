@@ -10,6 +10,7 @@ import type {
   Property,
 } from "../../domain/types";
 import {
+  accountReserve,
   accountsInDeficit,
   balanceByAccount,
   formatEUR,
@@ -18,7 +19,7 @@ import {
 } from "../../domain/calculations";
 import { Card } from "../../components/Card";
 import { Button } from "../../components/Button";
-import { MovementList, MovementRow } from "./MovementList";
+import { DeleteButton, MovementList, MovementRow, PropertyTag, YearlyTag } from "./MovementList";
 import { IconBadge } from "../../components/IconBadge";
 import { IncomeIcon } from "../../components/icons";
 import { focusRing } from "../../components/Field";
@@ -272,6 +273,7 @@ export function GastosScreen({
             // "Ingresos" de la tarjeta suma también lo recibido por transferencia: es todo
             // el dinero que entra en esta cuenta, no solo sus fuentes de ingreso propias.
             const totalIncomeIntoAccount = income + transfersInAmount;
+            const reserve = accountReserve(profile, account);
 
             // Por el euro que se enseña: «0 €» va en verde aunque falten unos céntimos.
             const balanceColor = Math.round(balance) >= 0 ? "var(--series-savings)" : "var(--series-expense)";
@@ -379,6 +381,14 @@ export function GastosScreen({
                     </Button>
                   </div>
                 </div>
+                {reserve > 0 && (
+                  <p className="mt-2 text-sm text-[var(--text-secondary)]">
+                    Reserva: <strong className="font-bold text-[var(--series-savings)]">{formatEUR(reserve)}</strong>
+                    <span className="block text-xs text-[var(--text-muted)] sm:inline sm:pl-2">
+                      lo que debe quedar siempre en la cuenta a final de mes para los pagos anuales
+                    </span>
+                  </p>
+                )}
 
                 {incomeItems.length === 0 &&
                 transfersIn.length === 0 &&
@@ -454,6 +464,7 @@ export function GastosScreen({
                             note={item.property === "General" ? undefined : item.property}
                             properties={properties}
                           />
+                          {item.yearly && <YearlyTag />}
                         </span>
                         <span className="flex items-center gap-2">
                           <span className="tabular-nums font-medium text-[var(--text-primary)]">
@@ -521,34 +532,5 @@ export function GastosScreen({
         </Suspense>
       )}
     </div>
-  );
-}
-
-/** Prioriza el nombre real de la propiedad vinculada (propertyId); si no hay vínculo, cae a la nota libre. */
-function PropertyTag({
-  propertyId,
-  note,
-  properties,
-}: {
-  propertyId?: string;
-  note?: string;
-  properties: Property[];
-}) {
-  const linkedName = propertyId ? properties.find((p) => p.id === propertyId)?.name : undefined;
-  const text = linkedName ?? note;
-  if (!text) return null;
-  return <span className="ml-2 text-xs text-[var(--text-muted)]">({text})</span>;
-}
-
-function DeleteButton({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      className={`flex size-6 items-center justify-center rounded-lg text-sm text-[var(--text-muted)] transition-colors hover:bg-[var(--gridline)] hover:text-[var(--status-critical)] ${focusRing}`}
-    >
-      ×
-    </button>
   );
 }

@@ -71,6 +71,7 @@ Viven en `src/domain/vault.ts` (funciones puras: reciben la bóveda y devuelven 
 - **Borrado de cuentas, en cascada.** Ingresos, gastos, transferencias y seguimientos referencian la cuenta por nombre. Borrar una cuenta borra todo lo suyo, y renombrarla cambia el nombre en todos ellos. La alternativa (bloquear el borrado hasta vaciar la cuenta a mano) se probó primero y generaba «cuentas fantasma».
 - **Como mucho un fondo de emergencia, y cada cuenta en un único seguimiento** (si no, el mismo dinero se contaría dos veces). Las inversiones no tienen límite.
 - **Borrar una propiedad quita el vínculo** (`propertyId`) de sus ingresos y gastos, sin borrarlos: lo que antes hacía la FK con `ON DELETE SET NULL`.
+- **La reserva se calcula, no se guarda.** Un gasto anual lleva `yearly: true` (sin la marca, el campo ni se guarda) y `accountReserve` suma ×12 los de cada cuenta. Así no hay una cifra a mano que se quede vieja al cambiar un importe.
 - **Importar una copia la pasa por las mismas reglas** (`parseVault`), para que una copia rota o manipulada no deje la bóveda en un estado imposible.
 
 ## Perfil y puesta en marcha
