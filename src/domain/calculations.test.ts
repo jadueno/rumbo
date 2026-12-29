@@ -95,6 +95,13 @@ describe("accountsInDeficit", () => {
     ]);
   });
 
+  it("una cuenta que queda a 0 € por unos céntimos no está en déficit", () => {
+    const accountBalances = [
+      { account: "Nómina", income: 3950, expenses: 1279.4, transfersIn: 0, transfersOut: 2670.6, balance: -0.4 },
+    ];
+    expect(accountsInDeficit(accountBalances)).toEqual([]);
+  });
+
   it("devuelve un array vacío si ninguna cuenta está en negativo", () => {
     const accountBalances = [
       { account: "BBVA", income: 1000, expenses: 500, transfersIn: 0, transfersOut: 0, balance: 500 },
@@ -994,6 +1001,12 @@ describe("formatEUR", () => {
 
   it("formatea como moneda EUR sin decimales", () => {
     expect(normalize(formatEUR(12345))).toBe("12.345 €");
+  });
+
+  it("lo que redondea a cero sale «0 €», sin signo menos", () => {
+    expect(normalize(formatEUR(-0.4))).toBe("0 €");
+    expect(normalize(formatEUR(-1e-12))).toBe("0 €");
+    expect(normalize(formatEUR(-0.6))).toBe("-1 €");
   });
 
   it("redondea en vez de truncar decimales", () => {

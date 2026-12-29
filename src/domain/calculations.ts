@@ -74,7 +74,8 @@ export function cashflowDeficitRatio(profile: FinancialProfile): number {
 
 /** Cuentas con balance negativo, tal cual aparecen en `accountBalances` (sin compensar entre ellas). */
 export function accountsInDeficit(accountBalances: AccountBalance[]): AccountBalance[] {
-  return accountBalances.filter((a) => a.balance < 0);
+  // Se mira el euro que se enseña: una cuenta que queda a «0 €» por unos céntimos no está en déficit.
+  return accountBalances.filter((a) => Math.round(a.balance) < 0);
 }
 
 /**
@@ -582,10 +583,12 @@ function sum(values: number[]): number {
   return values.reduce((a, b) => a + b, 0);
 }
 
+/** Sin decimales; lo que redondea a cero sale «0 €», nunca «-0 €». */
 export function formatEUR(value: number): string {
+  const rounded = Math.round(value) || 0;
   return new Intl.NumberFormat("es-ES", {
     style: "currency",
     currency: "EUR",
     maximumFractionDigits: 0,
-  }).format(value);
+  }).format(rounded);
 }

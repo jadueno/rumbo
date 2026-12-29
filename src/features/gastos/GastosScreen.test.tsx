@@ -196,4 +196,16 @@ describe("GastosScreen", () => {
     // "Ingresos", así que este valor solo puede venir de sumar ingreso + traspaso entrante.
     expect(screen.getByText("2300 €")).toBeInTheDocument();
   });
+  it("la tarjeta de una cuenta muestra el total de lo que transfiere, junto a ingresos y gastos", () => {
+    const profile = baseProfile({
+      incomes: [{ id: "i1", account: "ING", label: "Nómina", monthlyAmount: 2000 }],
+      transfers: [
+        { id: "t1", fromAccount: "ING", toAccount: "Ibercaja", monthlyAmount: 300 },
+        { id: "t2", fromAccount: "ING", toAccount: "MyInvestor", monthlyAmount: 130 },
+      ],
+    });
+    renderScreen(profile);
+
+    expect(screen.getByText(/^Transferencias:/).textContent).toMatch(/^Transferencias: 430\s€$/);
+  });
 });

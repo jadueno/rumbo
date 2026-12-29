@@ -263,7 +263,7 @@ export function GastosScreen({
         )}
 
         <div className="flex flex-col gap-4">
-          {accountBalances.map(({ account, income, expenses, transfersIn: transfersInAmount, balance }) => {
+          {accountBalances.map(({ account, income, expenses, transfersIn: transfersInAmount, transfersOut: transfersOutAmount, balance }) => {
             const items = profile.expenses.filter((e) => e.account === account);
             const incomeItems = profile.incomes.filter((i) => i.account === account);
             const transfersOut = profile.transfers.filter((t) => t.fromAccount === account);
@@ -273,7 +273,8 @@ export function GastosScreen({
             // el dinero que entra en esta cuenta, no solo sus fuentes de ingreso propias.
             const totalIncomeIntoAccount = income + transfersInAmount;
 
-            const balanceColor = balance >= 0 ? "var(--series-savings)" : "var(--series-expense)";
+            // Por el euro que se enseña: «0 €» va en verde aunque falten unos céntimos.
+            const balanceColor = Math.round(balance) >= 0 ? "var(--series-savings)" : "var(--series-expense)";
 
             return (
               <Card key={account}>
@@ -339,7 +340,7 @@ export function GastosScreen({
                   </p>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-4 text-sm text-[var(--text-secondary)]">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[var(--text-secondary)]">
                     <span>
                       Ingresos:{" "}
                       <strong className="font-bold text-[var(--text-primary)]">
@@ -350,6 +351,12 @@ export function GastosScreen({
                       Gastos:{" "}
                       <strong className="font-bold text-[var(--text-primary)]">{formatEUR(expenses)}</strong>
                     </span>
+                    {transfersOutAmount > 0 && (
+                      <span>
+                        Transferencias:{" "}
+                        <strong className="font-bold text-[var(--text-primary)]">{formatEUR(transfersOutAmount)}</strong>
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Button
