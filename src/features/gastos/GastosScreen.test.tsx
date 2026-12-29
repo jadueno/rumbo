@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmProvider } from "../../components/ConfirmProvider";
-import type { Account, FinancialProfile, Property } from "../../domain/types";
+import type { Account, FinancialProfile, Property, SavingsTracker } from "../../domain/types";
 import { GastosScreen } from "./GastosScreen";
 
 function baseProfile(overrides: Partial<FinancialProfile> = {}): FinancialProfile {
@@ -23,8 +23,9 @@ const accounts: Account[] = [
 ];
 const properties: Property[] = [];
 
-function renderScreen(profile: FinancialProfile) {
+function renderScreen(profile: FinancialProfile, trackers: SavingsTracker[] = []) {
   const handlers = {
+    onAddTracker: vi.fn().mockResolvedValue(undefined),
     onAddAccount: vi.fn().mockResolvedValue(undefined),
     onUpdateAccount: vi.fn().mockResolvedValue(undefined),
     onRemoveAccount: vi.fn().mockResolvedValue(undefined),
@@ -39,7 +40,7 @@ function renderScreen(profile: FinancialProfile) {
   };
   render(
     <ConfirmProvider>
-      <GastosScreen profile={profile} accounts={accounts} properties={properties} {...handlers} />
+      <GastosScreen profile={profile} accounts={accounts} properties={properties} trackers={trackers} {...handlers} />
     </ConfirmProvider>,
   );
   return handlers;
@@ -207,5 +208,34 @@ describe("GastosScreen", () => {
     renderScreen(profile);
 
     expect(screen.getByText(/^Transferencias:/).textContent).toMatch(/^Transferencias: 430\s€$/);
+  });
+
+  it("marca una cuenta como fondo de emergencia desde su tarjeta, ya elegida en el formulario", async () => {
+    const user = userEvent.setup();
+    const handlers = renderScreen(baseProfile());
+
+    await user.click(screen.getAllByRole("button", { name: "Usar como fondo de emergencia" })[1]!);
+    await user.click(screen.getByRole("button", { name: "Empezar a seguir el fondo de emergencia" }));
+
+    expect(handlers.onAddTracker).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "emergency_fund", account: accounts[1]!.name }),
+    );
+  });
+
+  it("la cuenta del fondo de emergencia enseña lo que debería tener guardado: meses de gastos más su reserva", () => {
+    const profile = baseProfile({
+      emergencyFund: { targetMonths: 6 },
+      expenses: [
+        { id: "e1", group: "Fijos", account: "ING", label: "Alquiler", monthlyAmount: 900 },
+        { id: "e2", group: "Fijos", account: "Ibercaja", label: "Seguro", monthlyAmount: 25, yearly: true },
+      ],
+    });
+    const tracker: SavingsTracker = { id: "s1", kind: "emergency_fund", name: "Fondo de emergencia", account: "Ibercaja", initialBalance: 0, initialBalanceAsOf: "2026-12" };
+    renderScreen(profile, [tracker]);
+
+    expect(screen.getByText("Fondo de emergencia")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Usar como fondo de emergencia" })).not.toBeInTheDocument();
+    // 6 meses × 925 € = 5550 €, más la reserva de 300 € (25 × 12).
+    expect(screen.getByText(/^Debería tener guardado/).textContent).toMatch(/5850\s€/);
   });
 });

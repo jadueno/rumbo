@@ -8,10 +8,13 @@ import type {
   NewIncomeSource,
   NewTransfer,
   Property,
+  NewSavingsTracker,
+  SavingsTracker,
 } from "../../domain/types";
 import {
   accountReserve,
   accountsInDeficit,
+  emergencyFundTracker,
   balanceByAccount,
   formatEUR,
   totalMonthlyExpenses,
@@ -29,6 +32,8 @@ import { AddIncomeForm } from "./AddIncomeForm";
 import { AddExpenseForm } from "./AddExpenseForm";
 import { AddTransferForm } from "./AddTransferForm";
 import { AddAccountForm } from "./AddAccountForm";
+import { SetupEmergencyFundForm } from "../ahorro/SetupEmergencyFundForm";
+import { EmergencyFundGoal, EmergencyFundTag } from "./AccountEmergencyFund";
 import { UploadIcon } from "../../components/icons";
 
 // xlsx y pdfjs-dist (que solo hacen falta para leer extractos bancarios) pesan ~1MB
@@ -41,6 +46,8 @@ interface Props {
   profile: FinancialProfile;
   accounts: Account[];
   properties: Property[];
+  trackers: SavingsTracker[];
+  onAddTracker: (tracker: NewSavingsTracker) => Promise<void>;
   onAddAccount: (account: NewAccount) => Promise<void>;
   onUpdateAccount: (id: string, account: NewAccount) => Promise<void>;
   onRemoveAccount: (id: string) => Promise<void>;
@@ -58,6 +65,8 @@ export function GastosScreen({
   profile,
   accounts,
   properties,
+  trackers,
+  onAddTracker,
   onAddAccount,
   onUpdateAccount,
   onRemoveAccount,
@@ -78,6 +87,9 @@ export function GastosScreen({
   // (opcionalmente con `account` precargado, al abrirlo desde la tarjeta de una cuenta).
   const [expenseModal, setExpenseModal] = useState<{ expense?: ExpenseItem; account?: string } | null>(null);
   const [transferModal, setTransferModal] = useState<{ defaultFromAccount?: string } | null>(null);
+  // La cuenta desde la que se pidió marcar el fondo de emergencia; null = cerrado.
+  const [fundAccount, setFundAccount] = useState<string | null>(null);
+  const fundTracker = emergencyFundTracker(trackers);
   const [importOpen, setImportOpen] = useState(false);
   const totalIncome = totalMonthlyIncome(profile);
   const totalExpenses = totalMonthlyExpenses(profile);
@@ -274,6 +286,7 @@ export function GastosScreen({
             // el dinero que entra en esta cuenta, no solo sus fuentes de ingreso propias.
             const totalIncomeIntoAccount = income + transfersInAmount;
             const reserve = accountReserve(profile, account);
+            const isFund = fundTracker?.account === account;
 
             // Por el euro que se enseña: «0 €» va en verde aunque falten unos céntimos.
             const balanceColor = Math.round(balance) >= 0 ? "var(--series-savings)" : "var(--series-expense)";
@@ -313,8 +326,9 @@ export function GastosScreen({
                       </button>
                     </form>
                   ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold text-[var(--text-primary)]">{account}</h3>
+                      {isFund && <EmergencyFundTag />}
                       {accountEntity && (
                         <>
                           <button
@@ -333,6 +347,15 @@ export function GastosScreen({
                           >
                             Eliminar cuenta
                           </button>
+                          {!fundTracker && (
+                            <button
+                              type="button"
+                              onClick={() => setFundAccount(account)}
+                              className={`rounded-lg px-2 py-1 text-xs text-[var(--text-muted)] transition-colors hover:bg-[var(--gridline)] hover:text-[var(--series-savings)] ${focusRing}`}
+                            >
+                              Usar como fondo de emergencia
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -381,7 +404,14 @@ export function GastosScreen({
                     </Button>
                   </div>
                 </div>
-                {reserve > 0 && (
+                {isFund && (
+                  <EmergencyFundGoal
+                    months={profile.emergencyFund.targetMonths}
+                    monthlyExpenses={totalExpenses}
+                    reserve={reserve}
+                  />
+                )}
+                {reserve > 0 && !isFund && (
                   <p className="mt-2 text-sm text-[var(--text-secondary)]">
                     Reserva: <strong className="font-bold text-[var(--series-savings)]">{formatEUR(reserve)}</strong>
                     <span className="block text-xs text-[var(--text-muted)] sm:inline sm:pl-2">
@@ -517,6 +547,19 @@ export function GastosScreen({
             defaultFromAccount={transferModal.defaultFromAccount}
             onSubmit={onAddTransfer}
             onCancel={() => setTransferModal(null)}
+          />
+        </Modal>
+      )}
+
+      {fundAccount && (
+        <Modal title="Fondo de emergencia" onClose={() => setFundAccount(null)}>
+          <SetupEmergencyFundForm
+            accountNames={accountNames}
+            defaultAccount={fundAccount}
+            onSubmit={async (tracker) => {
+              await onAddTracker(tracker);
+              setFundAccount(null);
+            }}
           />
         </Modal>
       )}

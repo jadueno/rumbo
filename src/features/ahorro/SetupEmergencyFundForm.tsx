@@ -5,12 +5,15 @@ import { Button } from "../../components/Button";
 
 export function SetupEmergencyFundForm({
   accountNames,
+  defaultAccount,
   onSubmit,
 }: {
   accountNames: string[];
+  /** Al abrirlo desde la tarjeta de una cuenta: esa cuenta ya elegida. */
+  defaultAccount?: string;
   onSubmit: (tracker: NewSavingsTracker) => Promise<void>;
 }) {
-  const [account, setAccount] = useState(accountNames[0] ?? "");
+  const [account, setAccount] = useState(defaultAccount ?? accountNames[0] ?? "");
   const [initialBalance, setInitialBalance] = useState<number | "">(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
